@@ -1,6 +1,7 @@
-/* Wires the modules together.
+/* Wires the core together.
    Each of the 8 voices is: oscillator -> filter -> amplitude envelope (+ filter envelope on the filter).
-   All voices mix into a compressor (so chords don't clip), then the scope and the speakers. */
+   All voices mix into a compressor (so chords don't clip), then the scope and the speakers.
+   Two input modes feed the voices: the piano keyboard (below) and Camera mode (js/camera-mode.js). */
 (function(){
   var VOICES=8;
   var $=function(s){return document.querySelector(s)};
@@ -32,7 +33,8 @@
     readout.textContent=lastName+", "+(Math.round(lastFreq*10)/10)+" Hz"+(n>1?", "+n+" voices":"");
   }
 
-  WS.createKeyboard({
+  /* ---------- input mode 1: piano keyboard ---------- */
+  var kbd=WS.createKeyboard({
     keys:$("#kb"),octDown:$("#octdn"),octUp:$("#octup"),octLabel:$("#octlbl"),
     onNoteOn:function(n){
       ensureAudio();
@@ -41,6 +43,12 @@
     },
     onNoteOff:function(n){if(voices){voices.noteOff(n.midi);showReadout()}},
     onAllOff:function(){if(voices){voices.allOff();showReadout()}}
+  });
+
+  /* ---------- input mode 2: camera ---------- */
+  WS.createCameraMode({
+    audio:{ensure:ensureAudio,ctx:function(){return ctx},voices:function(){return voices}},
+    osc:mods.osc,keyboard:kbd
   });
 
   WS.createScope($("#scope"),{

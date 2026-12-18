@@ -7,7 +7,7 @@
 
   // o: {keys, octDown, octUp, octLabel, onNoteOn, onNoteOff, onAllOff}
   WS.createKeyboard=function(o){
-    var el=o.keys,base=2,keyEls={},ptrs={},typed={};
+    var el=o.keys,base=2,keyEls={},ptrs={},typed={},enabled=true;
 
     function midiOf(i){return 12*(base+1)+i}
     function freqOf(m){return 440*Math.pow(2,(m-69)/12)}
@@ -39,6 +39,7 @@
 
     // pointer (mouse and touch; each finger has its own pointerId)
     el.addEventListener("pointerdown",function(e){
+      if(!enabled)return;
       var m=keyAt(e.clientX,e.clientY);if(m===null)return;
       e.preventDefault();el.setPointerCapture(e.pointerId);ptrs[e.pointerId]=m;press(m);
     });
@@ -52,7 +53,7 @@
 
     // computer keyboard
     document.addEventListener("keydown",function(e){
-      if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+      if(!enabled||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
       var i=KEYMAP[e.key.toLowerCase()];
       if(i===undefined||typed[e.code]!==undefined)return;
       e.preventDefault();typed[e.code]=midiOf(i);press(typed[e.code]);
@@ -70,5 +71,6 @@
     o.octDown.onclick=function(){shift(-1)};
     o.octUp.onclick=function(){shift(1)};
     build();
+    return{setEnabled:function(on){enabled=on;if(!on)allOff()}};   // camera mode turns the keys off
   };
 })(window.WS=window.WS||{});

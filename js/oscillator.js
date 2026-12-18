@@ -24,6 +24,11 @@
     }});
 
     return{
+      // While the arms control the wave shape (camera mode) the buttons are inactive.
+      lockWave:function(on){
+        box.classList.toggle("locked",on);
+        if(on)box.setAttribute("aria-disabled","true");else box.removeAttribute("aria-disabled");
+      },
       // Builds one oscillator + level node. Returns {output, setFrequency(f, immediate)}.
       createVoice:function(ctx){
         var osc=ctx.createOscillator();osc.type=p.wave;osc.frequency.value=110;
@@ -32,6 +37,7 @@
         parts.push({ctx:ctx,osc:osc,out:out});
         return{
           output:out,
+          setWave:function(pw){if(pw)osc.setPeriodicWave(pw);else osc.type=p.wave},   // pw: custom PeriodicWave or null
           setFrequency:function(f,immediate){
             var t=ctx.currentTime;
             if(immediate){osc.frequency.cancelScheduledValues(t);osc.frequency.setValueAtTime(f,t)}

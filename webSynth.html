@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Build input, not meant to be opened on its own. Run `node build.js` to produce webSynth.html. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -66,6 +67,7 @@ section{border-top:1px solid var(--line);padding:14px 0}
 .switch[aria-checked="true"] span{transform:translateX(30px);background:var(--panel)}
 .switch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #camnote{font-size:12.5px;color:var(--mute)}
+.linkbtn{font:inherit;background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer}
 #cam{position:relative;height:300px;margin-bottom:16px;background:#0f1315;border:1px solid var(--line);border-radius:4px;overflow:hidden}
 #cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%}
 #cam video{object-fit:contain;transform:scaleX(-1)}
@@ -559,10 +561,15 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
   // o: {video, canvas, status (element), onPose(anchors|null)}
   WS.createPoseTracker=function(o){
-    var stream=null,raf=0,model=null,session=0,lastT=-1,cur=null,lastMsg=null;
+    var stream=null,raf=0,model=null,session=0,active=false,lastT=-1,cur=null,lastMsg=null;
 
     function say(msg){if(msg!==lastMsg){lastMsg=msg;o.status.textContent=msg}}
-    function stopStream(){
+    // The camera stream is kept after the first permission grant, so switching Camera mode off and on
+    // again doesn't make the browser ask again. release() lets go of the camera completely.
+    function live(){return !!stream&&stream.getVideoTracks().some(function(t){return t.readyState==="live"})}
+    function enable(on){if(stream)stream.getVideoTracks().forEach(function(t){t.enabled=on})}
+    function idle(){enable(false);o.video.srcObject=null}          // keep the stream, stop showing it
+    function release(){
       if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
       o.video.srcObject=null;
     }
@@ -620,37 +627,111 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     }
 
     async function start(){
-      var my=++session;
-      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-        say("This browser can’t use the camera for this page. Open the file in Chrome, Edge, Firefox or Safari, or serve the folder from http://localhost.");
-        throw fail("camera","No camera support here.");
+      var my=++session;active=true;
+      if(!live()){
+        stream=null;
+        if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+          say("This browser can’t use the camera for this page. Open the file in Chrome, Edge, Firefox or Safari, or serve the folder from http://localhost.");
+          throw fail("camera","No camera support here.");
+        }
+        say("Starting camera… (allow access if your browser asks)");
+        try{
+          var s=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:"user"},audio:false});
+          s.getVideoTracks().forEach(function(t){t.onended=function(){if(stream===s)stream=null}});   // e.g. unplugged
+          stream=s;
+        }catch(e){
+          var why="Couldn’t open the camera ("+(e&&e.name||"error")+"). Allow camera access for this page in your browser, then switch Camera mode off and on again.";
+          say(why);throw fail("camera",why);
+        }
       }
-      say("Starting camera… (allow access if your browser asks)");
-      try{
-        stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:"user"},audio:false});
-      }catch(e){
-        var why="Couldn’t open the camera ("+(e&&e.name||"error")+"). Allow camera access for this page in your browser, then switch Camera mode off and on again.";
-        say(why);throw fail("camera",why);
-      }
-      if(my!==session){stopStream();throw fail("cancelled")}
-      o.video.srcObject=stream;
+      if(my!==session){if(!active)enable(false);throw fail("cancelled")}
+      enable(true);o.video.srcObject=stream;
       try{await o.video.play()}catch(e){}
       say("Loading the pose model… (needs internet, first time takes a few seconds)");
       try{model=await loadModel()}
       catch(e){
-        var why="Couldn’t load the pose model. Check your internet connection, then switch Camera mode off and on again. ["+(e&&e.message||e)+"]";
-        say(why);throw fail("model",why);                // the camera keeps running so you can see what went wrong
+        var why2="Couldn’t load the pose model. Check your internet connection, then switch Camera mode off and on again. ["+(e&&e.message||e)+"]";
+        say(why2);throw fail("model",why2);                // the camera keeps running so you can see what went wrong
       }
-      if(my!==session){stopStream();throw fail("cancelled")}
+      if(my!==session){if(!active)enable(false);throw fail("cancelled")}
       say("");lastT=-1;cur=null;tick();
     }
 
     function stop(){
-      session++;cancelAnimationFrame(raf);raf=0;stopStream();cur=null;say("");
+      session++;active=false;cancelAnimationFrame(raf);raf=0;idle();cur=null;say("");
       var cv=o.canvas;cv.getContext("2d").clearRect(0,0,cv.width,cv.height);
     }
 
-    return{start:start,stop:stop};
+    return{start:start,stop:stop,release:release,holding:live};
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Camera mode: the second input mode. Owns the Camera mode switch, swaps the piano for the camera view,
+   and turns arm poses into notes on voice 0 (pitch + wave shape only; loudness stays with the Volume knob).
+   deps: {audio:{ensure(), ctx(), voices()}, osc (oscillator module), keyboard} */
+(function(WS){
+  WS.createCameraMode=function(d){
+    var $=function(s){return document.querySelector(s)};
+    var modeBtn=$("#cammode"),camNote=$("#camnote"),camState=$("#camstate"),
+        pianoBox=$("#piano"),camBox=$("#cam"),readout=$("#readout");
+    var gate=false,lost=0,logF=0;
+
+    function stopGesture(){
+      var v=d.audio.voices();
+      if(gate&&v)v.gestureStop();
+      gate=false;lost=0;
+    }
+
+    // Called for every camera frame with the arm anchors, or null when the arms aren't visible.
+    function onPose(a){
+      var ctx=d.audio.ctx(),voices=d.audio.voices();
+      if(!ctx||!voices)return;
+      if(!a){if(gate&&++lost>9)stopGesture();return}     // ~0.3 s of lost tracking releases the note
+      lost=0;
+      var l=Math.log(WS.gesture.pitch(a));
+      logF=gate?logF+(l-logF)*0.4:l;                      // smooth the pitch
+      var f=Math.exp(logF),t=WS.gesture.wave(a),pw=ctx.createPeriodicWave(t.real,t.imag);
+      if(!gate){gate=true;voices.gestureStart(f,pw)}else voices.gestureUpdate(f,pw);
+      readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz";
+    }
+
+    var tracker=WS.createPoseTracker({video:$("#camvideo"),canvas:$("#camover"),status:$("#camstatus"),onPose:onPose});
+
+    // After switching off, the camera stays ready (no new permission prompt next time). Say so, and offer to let go.
+    function noteHeld(){
+      camNote.textContent="";
+      if(!tracker.holding())return;
+      camNote.appendChild(document.createTextNode("Camera kept ready, so you won’t be asked again. "));
+      var b=document.createElement("button");b.className="linkbtn";b.textContent="Release camera";
+      b.onclick=function(){tracker.release();camNote.textContent=""};
+      camNote.appendChild(b);
+    }
+
+    function setCamera(on){
+      modeBtn.setAttribute("aria-checked",on);
+      camState.textContent=on?"On":"Off";
+      pianoBox.hidden=on;                                 // the camera view replaces the piano, and vice versa
+      camBox.hidden=!on;
+      d.osc.lockWave(on);
+      if(on){
+        camNote.textContent="Your arms shape the wave and set the pitch. Volume and envelopes work as usual.";
+        d.audio.ensure();                                 // this click is the user gesture audio needs
+        d.keyboard.setEnabled(false);
+        tracker.start().catch(function(e){
+          if(e&&e.code==="cancelled")return;
+          camNote.textContent="Camera mode is on, but tracking isn’t running. See the message on the video.";
+        });
+      }else{
+        tracker.stop();stopGesture();d.keyboard.setEnabled(true);
+        noteHeld();
+      }
+    }
+
+    modeBtn.onclick=function(){setCamera(modeBtn.getAttribute("aria-checked")!=="true")};
+    document.addEventListener("visibilitychange",function(){if(document.hidden)stopGesture()});
+    return{setCamera:setCamera};
   };
 })(window.WS=window.WS||{});
 
@@ -702,10 +783,10 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
 </script>
 <script>
-/* Wires the modules together.
+/* Wires the core together.
    Each of the 8 voices is: oscillator -> filter -> amplitude envelope (+ filter envelope on the filter).
    All voices mix into a compressor (so chords don't clip), then the scope and the speakers.
-   Two input modes: the piano keyboard, or Camera mode (your arms shape the wave and set the pitch). */
+   Two input modes feed the voices: the piano keyboard (below) and Camera mode (js/camera-mode.js). */
 (function(){
   var VOICES=8;
   var $=function(s){return document.querySelector(s)};
@@ -717,7 +798,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     fenv:WS.createFilterEnvelope($("#filter-env .row")),
     aenv:WS.createAmplitudeEnvelope($("#amp-env .row"))
   };
-  var readout=$("#readout"),modeBtn=$("#cammode"),camNote=$("#camnote");
+  var readout=$("#readout");
 
   function build(){
     ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -750,45 +831,10 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   });
 
   /* ---------- input mode 2: camera ---------- */
-  var gate=false,lost=0,logF=0;
-  function stopGesture(){if(gate&&voices)voices.gestureStop();gate=false;lost=0}
-
-  // Called for every camera frame with the arm anchors, or null when the arms aren't visible.
-  function onPose(a){
-    if(!ctx)return;
-    if(!a){if(gate&&++lost>9)stopGesture();return}      // ~0.3 s of lost tracking releases the note
-    lost=0;
-    var l=Math.log(WS.gesture.pitch(a));
-    logF=gate?logF+(l-logF)*0.4:l;                       // smooth the pitch
-    var f=Math.exp(logF),t=WS.gesture.wave(a),pw=ctx.createPeriodicWave(t.real,t.imag);
-    if(!gate){gate=true;voices.gestureStart(f,pw)}else voices.gestureUpdate(f,pw);
-    readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz";
-  }
-
-  var tracker=WS.createPoseTracker({video:$("#camvideo"),canvas:$("#camover"),status:$("#camstatus"),onPose:onPose});
-
-  var pianoBox=$("#piano"),camBox=$("#cam"),camState=$("#camstate");
-  function setCamera(on){
-    modeBtn.setAttribute("aria-checked",on);
-    camState.textContent=on?"On":"Off";
-    pianoBox.hidden=on;                                 // camera view replaces the piano, and vice versa
-    camBox.hidden=!on;
-    mods.osc.lockWave(on);
-    if(on){
-      camNote.textContent="Your arms shape the wave and set the pitch. Volume and envelopes work as usual.";
-      ensureAudio();                                    // this click is the user gesture audio needs
-      kbd.setEnabled(false);
-      tracker.start().catch(function(e){
-        if(e&&e.code==="cancelled")return;
-        camNote.textContent="Camera mode is on, but tracking isn’t running. See the message on the video.";
-      });
-    }else{
-      camNote.textContent="";
-      tracker.stop();stopGesture();kbd.setEnabled(true);
-    }
-  }
-  modeBtn.onclick=function(){setCamera(modeBtn.getAttribute("aria-checked")!=="true")};
-  document.addEventListener("visibilitychange",function(){if(document.hidden)stopGesture()});
+  WS.createCameraMode({
+    audio:{ensure:ensureAudio,ctx:function(){return ctx},voices:function(){return voices}},
+    osc:mods.osc,keyboard:kbd
+  });
 
   WS.createScope($("#scope"),{
     analyser:function(){return analyser},
@@ -803,7 +849,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   if(!window.WS||!WS.createPoseTracker){
     var b=document.createElement("div");
     b.style.cssText="position:fixed;top:0;left:0;right:0;padding:12px 16px;background:#7a1f1f;color:#fff;font:14px system-ui,sans-serif;z-index:99";
-    b.textContent="webSynth can’t find its css and js files. Open index.html from inside the unzipped webSynth folder, or open webSynth-standalone.html instead.";
+    b.textContent="webSynth can’t find its css and js files. This is the build input. or open webSynth.html instead.";
     document.body.prepend(b);
   }
 </script>
