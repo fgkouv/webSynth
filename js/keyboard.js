@@ -1,13 +1,13 @@
-/* Piano keyboard and pitch control. Monophonic: the most recently pressed key wins.
-   Mouse, touch (slide across keys to glide) and computer keys A–K are supported.
-   Calls back with: onNoteOn({midi,name,freq}), onPitch(freq), onRelease(). */
+/* Piano keyboard. Every key is independent, so chords work.
+   Mouse, touch (several fingers) and computer keys A–K are supported; sliding across keys
+   plays each one in turn. Calls back with: onNoteOn({midi,name,freq}), onNoteOff({midi}), onAllOff(). */
 (function(WS){
   var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],BLACK={1:1,3:1,6:1,8:1,10:1};
   var KEYMAP={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12,o:13,l:14,p:15,";":16};
 
-  // o: {keys, octDown, octUp, octLabel, onNoteOn, onPitch, onRelease}
+  // o: {keys, octDown, octUp, octLabel, onNoteOn, onNoteOff, onAllOff}
   WS.createKeyboard=function(o){
-    var el=o.keys,base=2,held=[],keyEls={},ptrs={},typed={};
+    var el=o.keys,base=2,keyEls={},ptrs={},typed={};
 
     function midiOf(i){return 12*(base+1)+i}
     function freqOf(m){return 440*Math.pow(2,(m-69)/12)}
@@ -25,28 +25,19 @@
       o.octLabel.textContent=nameOf(midiOf(0))+"–"+nameOf(midiOf(24));
     }
 
-    function noteOn(m){
-      held=held.filter(function(x){return x!==m});held.push(m);
-      o.onNoteOn({midi:m,name:nameOf(m),freq:freqOf(m)});
-    }
-    function noteOff(m){
-      held=held.filter(function(x){return x!==m});
-      if(!held.length)o.onRelease();
-      else o.onPitch(freqOf(held[held.length-1]));
-    }
-    function press(m){noteOn(m);if(keyEls[m])keyEls[m].classList.add("down")}
-    function lift(m){noteOff(m);if(keyEls[m])keyEls[m].classList.remove("down")}
+    function press(m){o.onNoteOn({midi:m,name:nameOf(m),freq:freqOf(m)});if(keyEls[m])keyEls[m].classList.add("down")}
+    function lift(m){o.onNoteOff({midi:m});if(keyEls[m])keyEls[m].classList.remove("down")}
     function allOff(){
-      held=[];ptrs={};typed={};
+      ptrs={};typed={};
       for(var m in keyEls)keyEls[m].classList.remove("down");
-      o.onRelease();
+      o.onAllOff();
     }
     function keyAt(x,y){
       var e=document.elementFromPoint(x,y);e=e&&e.closest&&e.closest("[data-m]");
       return e&&el.contains(e)?+e.dataset.m:null;
     }
 
-    // pointer (mouse and touch)
+    // pointer (mouse and touch; each finger has its own pointerId)
     el.addEventListener("pointerdown",function(e){
       var m=keyAt(e.clientX,e.clientY);if(m===null)return;
       e.preventDefault();el.setPointerCapture(e.pointerId);ptrs[e.pointerId]=m;press(m);
@@ -54,7 +45,7 @@
     el.addEventListener("pointermove",function(e){
       if(!(e.pointerId in ptrs))return;
       var m=keyAt(e.clientX,e.clientY),old=ptrs[e.pointerId];
-      if(m!==null&&m!==old){ptrs[e.pointerId]=m;press(m);lift(old)}   // slide across keys to glide
+      if(m!==null&&m!==old){ptrs[e.pointerId]=m;lift(old);press(m)}
     });
     function end(e){if(e.pointerId in ptrs){lift(ptrs[e.pointerId]);delete ptrs[e.pointerId]}}
     el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);
