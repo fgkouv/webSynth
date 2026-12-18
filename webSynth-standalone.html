@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>webSynth</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light dark;
+  --bg:#c9cfd1;--panel:#e3e7e8;--ink:#1d2327;--mute:#5a666b;--line:#9aa5a9;
+  --knob:#2a3136;--knob-ink:#e3e7e8;--accent:#b4680f;--scope:#f6f1e4;--trace:#b4680f;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14181a;--panel:#22282c;--ink:#e6e2d6;--mute:#8e9a9f;--line:#3b454a;
+  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--scope:#0f1315;--trace:#f0b429;}}
+:root[data-theme="dark"]{
+  --bg:#14181a;--panel:#22282c;--ink:#e6e2d6;--mute:#8e9a9f;--line:#3b454a;
+  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--scope:#0f1315;--trace:#f0b429;}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;
+  min-height:100vh;display:flex;justify-content:center;padding:24px 14px}
+main{width:100%;max-width:760px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.01em}
+h2{font-size:14px;margin:0 0 12px;font-weight:600;color:var(--mute)}
+#readout{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px;margin-bottom:16px}
+section{border-top:1px solid var(--line);padding:14px 0}
+.row{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end}
+
+/* waveform buttons */
+.wave{display:flex;gap:6px;flex-wrap:wrap}
+.wave button{font:inherit;padding:7px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
+.wave button[aria-checked="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.wave button:focus-visible,.oct button:focus-visible,.knob:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* knobs */
+.knob{width:78px;text-align:center;user-select:none;touch-action:none;cursor:ns-resize;border-radius:8px}
+.knob svg{width:64px;height:64px;display:block;margin:0 auto}
+.knob .arc{fill:none;stroke:var(--line);stroke-width:2}
+.knob .body{fill:var(--knob)}
+.knob .ptr{stroke:var(--knob-ink);stroke-width:3;stroke-linecap:round}
+.knob .val{font-size:13px;font-variant-numeric:tabular-nums;margin-top:4px}
+.knob .lbl{font-size:12px;color:var(--mute)}
+
+/* keyboard */
+.kbbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mute)}
+.oct{display:flex;align-items:center;gap:8px;color:var(--ink);font-variant-numeric:tabular-nums}
+.oct button{font:inherit;width:32px;height:32px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
+#kb{display:flex;height:150px;margin-bottom:16px;user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer}
+.wht{flex:1;min-width:0;position:relative;background:#efeadb;border:1px solid #8a948f;border-left-width:0;border-radius:0 0 4px 4px;display:flex;align-items:flex-end;justify-content:center;font-size:11px;color:#5a666b;padding-bottom:6px}
+.wht:first-child{border-left-width:1px}
+.wht.down,.blk.down{background:var(--accent)}
+.blk{position:absolute;top:-1px;right:-30%;width:60%;height:62%;background:#1b2125;border-radius:0 0 3px 3px;z-index:2}
+
+/* camera mode */
+[hidden]{display:none!important}
+.modebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.switchrow{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:600}
+.switchrow label{cursor:pointer;user-select:none}
+.switch{flex:none;width:64px;height:34px;border-radius:17px;border:2px solid var(--mute);background:transparent;position:relative;cursor:pointer;padding:0}
+.switch span{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--mute);transition:transform .15s}
+.switch[aria-checked="true"]{background:var(--accent);border-color:var(--accent)}
+.switch[aria-checked="true"] span{transform:translateX(30px);background:var(--panel)}
+.switch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#camnote{font-size:12.5px;color:var(--mute)}
+#cam{position:relative;height:300px;margin-bottom:16px;background:#0f1315;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+#cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%}
+#cam video{object-fit:contain;transform:scaleX(-1)}
+#cam canvas{height:100%;margin:0;border:0;border-radius:0;background:transparent}
+#camstatus{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;background:rgba(0,0,0,.72);color:#efeadb;font-size:14px}
+#camstatus:empty{display:none}
+.wave.locked{opacity:.4;pointer-events:none}
+
+p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
+
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>webSynth</h1>
+    <div id="readout">Play a note</div>
+  </header>
+
+  <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
+
+  <div class="modebar">
+    <span class="switchrow">
+      <button id="cammode" class="switch" role="switch" aria-checked="false" aria-label="Camera mode"><span></span></button>
+      <label for="cammode">Camera mode: <b id="camstate">Off</b></label>
+    </span>
+    <span id="camnote"></span>
+  </div>
+
+  <div id="piano">
+    <div class="kbbar">
+      <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
+      <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+    </div>
+    <div id="kb" aria-label="Piano keyboard"></div>
+  </div>
+  <div id="cam" hidden>
+    <video id="camvideo" playsinline muted></video>
+    <canvas id="camover"></canvas>
+    <div id="camstatus"></div>
+  </div>
+
+  <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
+  <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
+  <section id="filter-env"><h2>Filter envelope</h2><div class="row"></div></section>
+  <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
+
+  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
+</main>
+
+<!-- Classic scripts (no modules), so this works when opened straight from disk. Order matters. -->
+<script>
+/* Knob widget and value formatters, shared by every module that has controls. */
+(function(WS){
+  WS.fmt={
+    hz:function(v){return v<1000?v.toFixed(v<100?1:0)+" Hz":(v/1000).toFixed(2)+" kHz"},
+    sec:function(v){return v<1?Math.round(v*1000)+" ms":v.toFixed(2)+" s"},
+    pct:function(v){return Math.round(v*100)+"%"}
+  };
+
+  // o: {label, min, max, value, log, fmt(value)->text, onInput(value)}
+  WS.Knob=function(host,o){
+    var el=document.createElement("div");
+    el.className="knob";el.tabIndex=0;el.setAttribute("role","slider");el.setAttribute("aria-label",o.label);
+    el.innerHTML='<svg viewBox="0 0 64 64"><circle class="arc" cx="32" cy="32" r="30"/><circle class="body" cx="32" cy="32" r="22"/><line class="ptr" x1="32" y1="32" x2="32" y2="14"/></svg><div class="val"></div><div class="lbl">'+o.label+'</div>';
+    host.appendChild(el);
+    var ptr=el.querySelector(".ptr"),val=el.querySelector(".val");
+    function toT(v){return o.log?Math.log(v/o.min)/Math.log(o.max/o.min):(v-o.min)/(o.max-o.min)}
+    function toV(t){return o.log?o.min*Math.pow(o.max/o.min,t):o.min+t*(o.max-o.min)}
+    var def=o.value,value=o.value,t=toT(value);
+    function draw(){
+      ptr.setAttribute("transform","rotate("+(-135+t*270)+" 32 32)");
+      val.textContent=o.fmt(value);
+      el.setAttribute("aria-valuetext",o.fmt(value));
+    }
+    function set(n){t=Math.max(0,Math.min(1,n));value=toV(t);draw();if(o.onInput)o.onInput(value)}
+    var y0=null,t0=0;
+    el.addEventListener("pointerdown",function(e){y0=e.clientY;t0=t;el.setPointerCapture(e.pointerId);e.preventDefault()});
+    el.addEventListener("pointermove",function(e){if(y0!==null)set(t0+(y0-e.clientY)/160)});
+    el.addEventListener("pointerup",function(){y0=null});
+    el.addEventListener("pointercancel",function(){y0=null});
+    el.addEventListener("wheel",function(e){e.preventDefault();set(t-Math.sign(e.deltaY)*0.03)},{passive:false});
+    el.addEventListener("dblclick",function(){set(toT(def))});
+    el.addEventListener("keydown",function(e){
+      if(e.key==="ArrowUp"||e.key==="ArrowRight"){set(t+0.02);e.preventDefault()}
+      if(e.key==="ArrowDown"||e.key==="ArrowLeft"){set(t-0.02);e.preventDefault()}
+    });
+    draw();
+    return el;
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* ADSR helpers shared by the amplitude envelope and the filter envelope. */
+(function(WS){
+  WS.adsr={
+    // Ramp an AudioParam to 1 over `a`, then settle to `s` with decay time `d`.
+    attack:function(ctx,param,a,d,s){
+      var t=ctx.currentTime;
+      param.cancelScheduledValues(t);param.setValueAtTime(param.value,t);
+      param.linearRampToValueAtTime(1,t+a);
+      param.setTargetAtTime(s,t+a,d/3);
+    },
+    // Fade an AudioParam to 0 from wherever it currently is.
+    release:function(ctx,param,r){
+      var t=ctx.currentTime;
+      if(param.cancelAndHoldAtTime){param.cancelAndHoldAtTime(t)}
+      else{var v=param.value;param.cancelScheduledValues(t);param.setValueAtTime(v,t)}
+      param.setTargetAtTime(0,t,r/4);
+    },
+    // Adds Attack/Decay/Sustain/Release knobs to `host`; they write into p.a, p.d, p.s, p.r.
+    addKnobs:function(host,p){
+      var K=WS.Knob,f=WS.fmt;
+      K(host,{label:"Attack", min:0.001,max:4,log:true,value:p.a,fmt:f.sec,onInput:function(v){p.a=v}});
+      K(host,{label:"Decay",  min:0.005,max:4,log:true,value:p.d,fmt:f.sec,onInput:function(v){p.d=v}});
+      K(host,{label:"Sustain",min:0,max:1,value:p.s,fmt:f.pct,onInput:function(v){p.s=v}});
+      K(host,{label:"Release",min:0.005,max:6,log:true,value:p.r,fmt:f.sec,onInput:function(v){p.r=v}});
+    }
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Oscillator: waveform buttons, volume knob, and a factory that makes one audio source per voice.
+   Settings are shared: changing a knob updates every voice. */
+(function(WS){
+  WS.createOscillator=function(host){
+    var p={wave:"sawtooth",level:0.5};
+    var parts=[];                                   // one entry per voice
+
+    var box=document.createElement("div");
+    box.className="wave";box.setAttribute("role","radiogroup");box.setAttribute("aria-label","Waveform");
+    host.appendChild(box);
+    ["sine","square","triangle","sawtooth"].forEach(function(w){
+      var b=document.createElement("button");
+      b.textContent=w[0].toUpperCase()+w.slice(1);
+      b.setAttribute("role","radio");b.setAttribute("aria-checked",w===p.wave);
+      b.onclick=function(){
+        p.wave=w;parts.forEach(function(pt){pt.osc.type=w});
+        box.querySelectorAll("button").forEach(function(x){x.setAttribute("aria-checked",x===b)});
+      };
+      box.appendChild(b);
+    });
+
+    WS.Knob(host,{label:"Volume",min:0,max:1,value:p.level,fmt:WS.fmt.pct,onInput:function(v){
+      p.level=v;parts.forEach(function(pt){pt.out.gain.setTargetAtTime(v*0.5,pt.ctx.currentTime,0.01)});
+    }});
+
+    return{
+      // While the arms control the wave shape (camera mode) the buttons are inactive.
+      lockWave:function(on){
+        box.classList.toggle("locked",on);
+        if(on)box.setAttribute("aria-disabled","true");else box.removeAttribute("aria-disabled");
+      },
+      // Builds one oscillator + level node. Returns {output, setFrequency(f, immediate)}.
+      createVoice:function(ctx){
+        var osc=ctx.createOscillator();osc.type=p.wave;osc.frequency.value=110;
+        var out=ctx.createGain();out.gain.value=p.level*0.5;
+        osc.connect(out);osc.start();
+        parts.push({ctx:ctx,osc:osc,out:out});
+        return{
+          output:out,
+          setWave:function(pw){if(pw)osc.setPeriodicWave(pw);else osc.type=p.wave},   // pw: custom PeriodicWave or null
+          setFrequency:function(f,immediate){
+            var t=ctx.currentTime;
+            if(immediate){osc.frequency.cancelScheduledValues(t);osc.frequency.setValueAtTime(f,t)}
+            else osc.frequency.setTargetAtTime(f,t,0.004);
+          }
+        };
+      }
+    };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Filter: two cascaded 12 dB lowpass biquads give a 24 dB/octave slope, like a Moog ladder.
+   Every voice has its own pair; the cutoff and resonance knobs update all of them. */
+(function(WS){
+  WS.createFilter=function(host){
+    var p={cutoff:400,res:0.3};
+    var parts=[];
+
+    function apply(pt,now){
+      var t=pt.ctx.currentTime,q1=p.res*6,q2=Math.pow(p.res,1.5)*24;
+      if(now){pt.f1.frequency.value=pt.f2.frequency.value=p.cutoff;pt.f1.Q.value=q1;pt.f2.Q.value=q2;return}
+      pt.f1.frequency.setTargetAtTime(p.cutoff,t,0.01);pt.f2.frequency.setTargetAtTime(p.cutoff,t,0.01);
+      pt.f1.Q.setTargetAtTime(q1,t,0.01);pt.f2.Q.setTargetAtTime(q2,t,0.01);
+    }
+
+    WS.Knob(host,{label:"Cutoff",min:20,max:18000,log:true,value:p.cutoff,fmt:WS.fmt.hz,onInput:function(v){p.cutoff=v;parts.forEach(function(pt){apply(pt)})}});
+    WS.Knob(host,{label:"Resonance",min:0,max:1,value:p.res,fmt:WS.fmt.pct,onInput:function(v){p.res=v;parts.forEach(function(pt){apply(pt)})}});
+
+    return{
+      // Returns {output, detune}: detune is the list of AudioParams (cents) the filter envelope modulates.
+      createVoice:function(ctx,input){
+        var f1=ctx.createBiquadFilter(),f2=ctx.createBiquadFilter(),pt={ctx:ctx,f1:f1,f2:f2};
+        f1.type=f2.type="lowpass";apply(pt,true);
+        input.connect(f1);f1.connect(f2);
+        parts.push(pt);
+        return{output:f2,detune:[f1.detune,f2.detune]};
+      }
+    };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Filter envelope: an ADSR that moves each voice's cutoff up or down from its resting value. */
+(function(WS){
+  WS.createFilterEnvelope=function(host){
+    var RANGE=7;                                   // octaves of sweep at Amount = ±1
+    var p={amount:0.6,a:0.01,d:0.4,s:0.2,r:0.5};
+    var parts=[];
+
+    WS.Knob(host,{label:"Amount",min:-1,max:1,value:p.amount,
+      fmt:function(v){return (v>=0?"+":"")+(v*RANGE).toFixed(1)+" oct"},
+      onInput:function(v){p.amount=v;parts.forEach(function(pt){pt.amt.gain.setTargetAtTime(v*RANGE*1200,pt.ctx.currentTime,0.01)})}});
+    WS.adsr.addKnobs(host,p);
+
+    return{
+      // targets: the voice filter's detune AudioParams. Returns {gateOn, gateOff}.
+      createVoice:function(ctx,targets){
+        var src=ctx.createConstantSource();src.offset.value=0;
+        var amt=ctx.createGain();amt.gain.value=p.amount*RANGE*1200;
+        src.connect(amt);targets.forEach(function(t){amt.connect(t)});
+        src.start();
+        parts.push({ctx:ctx,amt:amt});
+        return{
+          gateOn:function(){WS.adsr.attack(ctx,src.offset,p.a,p.d,p.s)},
+          gateOff:function(){WS.adsr.release(ctx,src.offset,p.r)}
+        };
+      }
+    };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Amplitude envelope: an ADSR on a gain node that shapes the loudness of each voice. */
+(function(WS){
+  WS.createAmplitudeEnvelope=function(host){
+    var p={a:0.02,d:0.3,s:0.6,r:0.6};
+    WS.adsr.addKnobs(host,p);
+
+    return{
+      // Returns {output, gateOn, gateOff}.
+      createVoice:function(ctx,input){
+        var vca=ctx.createGain();vca.gain.value=0;
+        input.connect(vca);
+        return{
+          output:vca,
+          gateOn:function(){WS.adsr.attack(ctx,vca.gain,p.a,p.d,p.s)},
+          gateOff:function(){WS.adsr.release(ctx,vca.gain,p.r)}
+        };
+      }
+    };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* One voice: its own oscillator -> filter -> amplitude envelope, plus a filter envelope.
+   All voices read the same shared settings from the modules. */
+(function(WS){
+  // mods: {osc, filter, fenv, aenv}. The voice's output is connected to `dest`.
+  WS.createVoice=function(ctx,mods,dest){
+    var o=mods.osc.createVoice(ctx);
+    var f=mods.filter.createVoice(ctx,o.output);
+    var fe=mods.fenv.createVoice(ctx,f.detune);
+    var a=mods.aenv.createVoice(ctx,f.output);
+    a.output.connect(dest);
+
+    var v={midi:null,freq:110,gate:false,age:0,releasedAt:0,custom:false};
+    v.setWave=function(pw){o.setWave(pw);v.custom=!!pw};            // custom wave (camera mode) or back to the knob's wave
+    v.setPitch=function(freq){v.freq=freq;o.setFrequency(freq,false)};   // smooth change, no retrigger
+    v.noteOn=function(midi,freq){
+      if(v.custom)v.setWave(null);
+      v.midi=midi;v.freq=freq;v.gate=true;
+      o.setFrequency(freq,true);a.gateOn();fe.gateOn();
+    };
+    v.noteOff=function(){
+      v.gate=false;v.releasedAt=ctx.currentTime;
+      a.gateOff();fe.gateOff();
+    };
+    return v;
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Voice allocation for polyphony. Each new note takes:
+   1. the voice already playing that same note (retrigger),
+   2. otherwise a free voice, preferring the one released longest ago,
+   3. otherwise the oldest playing voice (voice stealing). */
+(function(WS){
+  WS.createVoiceManager=function(ctx,mods,dest,count){
+    var voices=[],tick=0,lastFreq=110,i;
+    for(i=0;i<count;i++)voices.push(WS.createVoice(ctx,mods,dest));
+
+    function pick(midi){
+      var best=null,k;
+      for(k=0;k<voices.length;k++)if(voices[k].gate&&voices[k].midi===midi)return voices[k];
+      for(k=0;k<voices.length;k++)if(!voices[k].gate&&(!best||voices[k].releasedAt<best.releasedAt))best=voices[k];
+      if(best)return best;
+      best=voices[0];
+      for(k=1;k<voices.length;k++)if(voices[k].age<best.age)best=voices[k];
+      return best;
+    }
+
+    return{
+      count:count,
+      noteOn:function(midi,freq){var v=pick(midi);v.age=++tick;lastFreq=freq;v.noteOn(midi,freq)},
+      noteOff:function(midi){voices.forEach(function(v){if(v.gate&&v.midi===midi)v.noteOff()})},
+      allOff:function(){voices.forEach(function(v){if(v.gate)v.noteOff()})},
+      active:function(){return voices.filter(function(v){return v.gate}).length},
+      // Camera mode drives voice 0 directly: start it, update pitch/wave while it plays, then release it.
+      gestureStart:function(freq,pw){var v=voices[0];v.age=++tick;lastFreq=freq;v.noteOn(-1,freq);v.setWave(pw)},
+      gestureUpdate:function(freq,pw){var v=voices[0];lastFreq=freq;v.setPitch(freq);v.setWave(pw)},
+      gestureStop:function(){var v=voices[0];if(v.gate)v.noteOff()},
+      // Lowest sounding pitch (used by the scope), or the last note played if nothing is held.
+      frequency:function(){
+        var lo=0;voices.forEach(function(v){if(v.gate&&(!lo||v.freq<lo))lo=v.freq});
+        return lo||lastFreq;
+      }
+    };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Piano keyboard. Every key is independent, so chords work.
+   Mouse, touch (several fingers) and computer keys A–K are supported; sliding across keys
+   plays each one in turn. Calls back with: onNoteOn({midi,name,freq}), onNoteOff({midi}), onAllOff(). */
+(function(WS){
+  var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],BLACK={1:1,3:1,6:1,8:1,10:1};
+  var KEYMAP={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12,o:13,l:14,p:15,";":16};
+
+  // o: {keys, octDown, octUp, octLabel, onNoteOn, onNoteOff, onAllOff}
+  WS.createKeyboard=function(o){
+    var el=o.keys,base=2,keyEls={},ptrs={},typed={},enabled=true;
+
+    function midiOf(i){return 12*(base+1)+i}
+    function freqOf(m){return 440*Math.pow(2,(m-69)/12)}
+    function nameOf(m){return NAMES[m%12]+(Math.floor(m/12)-1)}
+
+    function build(){
+      el.innerHTML="";keyEls={};var last=null;
+      for(var i=0;i<=24;i++){
+        var m=midiOf(i),k=document.createElement("div");
+        k.dataset.m=m;
+        if(BLACK[i%12]){k.className="blk";last.appendChild(k)}
+        else{k.className="wht";if(i%12===0)k.textContent=nameOf(m);el.appendChild(k);last=k}
+        keyEls[m]=k;
+      }
+      o.octLabel.textContent=nameOf(midiOf(0))+"–"+nameOf(midiOf(24));
+    }
+
+    function press(m){o.onNoteOn({midi:m,name:nameOf(m),freq:freqOf(m)});if(keyEls[m])keyEls[m].classList.add("down")}
+    function lift(m){o.onNoteOff({midi:m});if(keyEls[m])keyEls[m].classList.remove("down")}
+    function allOff(){
+      ptrs={};typed={};
+      for(var m in keyEls)keyEls[m].classList.remove("down");
+      o.onAllOff();
+    }
+    function keyAt(x,y){
+      var e=document.elementFromPoint(x,y);e=e&&e.closest&&e.closest("[data-m]");
+      return e&&el.contains(e)?+e.dataset.m:null;
+    }
+
+    // pointer (mouse and touch; each finger has its own pointerId)
+    el.addEventListener("pointerdown",function(e){
+      if(!enabled)return;
+      var m=keyAt(e.clientX,e.clientY);if(m===null)return;
+      e.preventDefault();el.setPointerCapture(e.pointerId);ptrs[e.pointerId]=m;press(m);
+    });
+    el.addEventListener("pointermove",function(e){
+      if(!(e.pointerId in ptrs))return;
+      var m=keyAt(e.clientX,e.clientY),old=ptrs[e.pointerId];
+      if(m!==null&&m!==old){ptrs[e.pointerId]=m;lift(old);press(m)}
+    });
+    function end(e){if(e.pointerId in ptrs){lift(ptrs[e.pointerId]);delete ptrs[e.pointerId]}}
+    el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);
+
+    // computer keyboard
+    document.addEventListener("keydown",function(e){
+      if(!enabled||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+      var i=KEYMAP[e.key.toLowerCase()];
+      if(i===undefined||typed[e.code]!==undefined)return;
+      e.preventDefault();typed[e.code]=midiOf(i);press(typed[e.code]);
+    });
+    document.addEventListener("keyup",function(e){
+      if(typed[e.code]!==undefined){lift(typed[e.code]);delete typed[e.code]}
+    });
+    window.addEventListener("blur",allOff);
+
+    // octave shift
+    function shift(d){
+      var nb=Math.max(0,Math.min(6,base+d));if(nb===base)return;
+      allOff();base=nb;build();
+    }
+    o.octDown.onclick=function(){shift(-1)};
+    o.octUp.onclick=function(){shift(1)};
+    build();
+    return{setEnabled:function(on){enabled=on;if(!on)allOff()}};   // camera mode turns the keys off
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Turns arm positions into sound parameters (pure functions, no browser APIs).
+   Input "anchors" a = {pts:[6 points], width, aspect}. Points run left to right as seen on screen:
+   left palm, left elbow, left shoulder, right shoulder, right elbow, right palm.
+   Each point is {x,y} in normalised image coordinates (0..1, y grows downward).
+   Arms control only the WAVE SHAPE and the PITCH. Loudness is never derived from them. */
+(function(WS){
+  var N=128,H=32;                       // samples per cycle, harmonics kept
+  var LOW_HZ=65.406,OCTAVES=3;          // C2 up to C5
+  var H_LOW=-1.5,H_HIGH=1.5;            // palm height range, in shoulder widths from shoulder level
+  var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+
+  // Pitch from how high the palms are relative to the shoulders (scaled by shoulder width,
+  // so it doesn't matter how far you stand from the camera).
+  function pitch(a){
+    var palmY=(a.pts[0].y+a.pts[5].y)/2,shoulderY=(a.pts[2].y+a.pts[3].y)/2;
+    var h=(shoulderY-palmY)/a.width;                      // 0 at shoulder height, positive above
+    var t=Math.max(0,Math.min(1,(h-H_LOW)/(H_HIGH-H_LOW)));
+    return LOW_HZ*Math.pow(2,OCTAVES*t);
+  }
+
+  // Wave shape: the heights of the six anchors, joined into a closed loop, are read as one cycle.
+  // The shape is scaled to a fixed peak, so reaching higher or wider never changes the level.
+  // A nearly flat pose blends toward a sine so the result never collapses into noise.
+  function wave(a){
+    var L=a.pts.length,ys=a.pts.map(function(p){return -p.y}),mean=0,i,k;
+    ys.forEach(function(y){mean+=y});mean/=L;
+    var dev=ys.map(function(y){return y-mean}),peak=0;
+    dev.forEach(function(d){if(Math.abs(d)>peak)peak=Math.abs(d)});
+    var mix=Math.min(1,peak/(0.25*a.width));
+    var norm=dev.map(function(d){return peak>0?d/peak:0});
+
+    var smp=new Float32Array(N);
+    for(i=0;i<N;i++){
+      var u=i/N*L,j=Math.floor(u),f=u-j,line=norm[j%L]+(norm[(j+1)%L]-norm[j%L])*f;
+      smp[i]=mix*line+(1-mix)*Math.sin(2*Math.PI*i/N);
+    }
+    var real=new Float32Array(H+1),imag=new Float32Array(H+1),energy=0;
+    for(k=1;k<=H;k++){
+      var c=0,s=0;
+      for(i=0;i<N;i++){c+=smp[i]*Math.cos(2*Math.PI*k*i/N);s+=smp[i]*Math.sin(2*Math.PI*k*i/N)}
+      real[k]=2*c/N;imag[k]=2*s/N;energy+=real[k]*real[k]+imag[k]*imag[k];
+    }
+    if(!(energy>1e-9)){real.fill(0);imag.fill(0);imag[1]=1}
+    return{real:real,imag:imag,samples:smp};
+  }
+
+  function noteName(freq){
+    var m=Math.round(69+12*Math.log2(freq/440));
+    return NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1);
+  }
+
+  WS.gesture={pitch:pitch,wave:wave,noteName:noteName};
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Camera + body tracking (MediaPipe Pose Landmarker, loaded from a CDN on first use).
+   Shows the camera in `video`, draws the shoulder-elbow-palm skeleton on `canvas`, and calls
+   onPose(anchors) about 30 times a second, or onPose(null) while the arms aren't clearly visible. */
+(function(WS){
+  var VERSION="0.10.14";
+  var BASE="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@"+VERSION;
+  var MODEL="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+  var loading=null;
+
+  function loadModel(){
+    if(!loading){
+      loading=(async function(){
+        var mod=await import(BASE+"/vision_bundle.mjs");
+        var files=await mod.FilesetResolver.forVisionTasks(BASE+"/wasm");
+        var opts=function(delegate){return{baseOptions:{modelAssetPath:MODEL,delegate:delegate},runningMode:"VIDEO",
+          numPoses:1,minPoseDetectionConfidence:0.5,minPosePresenceConfidence:0.5,minTrackingConfidence:0.5}};
+        try{return await mod.PoseLandmarker.createFromOptions(files,opts("GPU"))}
+        catch(e){return await mod.PoseLandmarker.createFromOptions(files,opts("CPU"))}
+      })();
+      loading.catch(function(){loading=null});     // allow a retry after a failure
+    }
+    return loading;
+  }
+
+  // o: {video, canvas, status (element), onPose(anchors|null)}
+  WS.createPoseTracker=function(o){
+    var stream=null,raf=0,model=null,session=0,lastT=-1,cur=null,lastMsg=null;
+
+    function say(msg){if(msg!==lastMsg){lastMsg=msg;o.status.textContent=msg}}
+    function stopStream(){
+      if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+      o.video.srcObject=null;
+    }
+    function fail(code,msg){var e=new Error(msg||code);e.code=code;return e}
+
+    // Pose landmarks: 11/12 shoulders, 13/14 elbows, 15/16 wrists, 17/18 pinkies, 19/20 index fingers
+    // (11, 13, 15... belong to the person's left side).
+    function anchorsFrom(lm){
+      if(!lm)return null;
+      var need=[11,12,13,14,15,16];
+      for(var i=0;i<need.length;i++)if(!lm[need[i]]||lm[need[i]].visibility<0.5)return null;
+      function palm(w,p,f){                         // palm centre: wrist plus visible finger bases
+        var pts=[lm[w]];
+        if(lm[p].visibility>=0.4)pts.push(lm[p]);
+        if(lm[f].visibility>=0.4)pts.push(lm[f]);
+        var x=0,y=0;pts.forEach(function(q){x+=q.x;y+=q.y});
+        return{x:x/pts.length,y:y/pts.length};
+      }
+      var raw=[palm(15,17,19),lm[13],lm[11],lm[12],lm[14],palm(16,18,20)].map(function(q){return{x:q.x,y:q.y}});
+      var pts=cur?cur.pts.map(function(q,k){return{x:q.x+(raw[k].x-q.x)*0.5,y:q.y+(raw[k].y-q.y)*0.5}}):raw;   // smoothing
+      var aspect=o.video.videoWidth/o.video.videoHeight||4/3;
+      var width=Math.hypot((pts[3].x-pts[2].x)*aspect,pts[3].y-pts[2].y);
+      return width>0.02?{pts:pts,width:width,aspect:aspect}:null;
+    }
+
+    function draw(){
+      var cv=o.canvas,w=cv.clientWidth,h=cv.clientHeight;
+      if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+      var g=cv.getContext("2d");g.clearRect(0,0,w,h);
+      if(!cur||!o.video.videoWidth)return;
+      var vw=o.video.videoWidth,vh=o.video.videoHeight,sc=Math.min(w/vw,h/vh),dw=vw*sc,dh=vh*sc,ox=(w-dw)/2,oy=(h-dh)/2;
+      var P=cur.pts.map(function(p){return{x:ox+(1-p.x)*dw,y:oy+p.y*dh}});   // the video is mirrored
+      var col=getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()||"#f0b429";
+      g.lineWidth=4;g.lineJoin="round";g.strokeStyle=col;
+      g.beginPath();P.forEach(function(p,i){i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y)});g.stroke();
+      P.forEach(function(p,i){
+        var palmDot=(i===0||i===5);
+        g.beginPath();g.arc(p.x,p.y,palmDot?10:6,0,2*Math.PI);
+        g.fillStyle=col;g.fill();g.lineWidth=2;g.strokeStyle="#14181a";g.stroke();
+      });
+    }
+
+    function tick(){
+      raf=requestAnimationFrame(tick);
+      var v=o.video;
+      if(!model||v.readyState<2)return;
+      if(v.currentTime!==lastT){
+        lastT=v.currentTime;
+        var res=model.detectForVideo(v,performance.now());
+        cur=anchorsFrom(res.landmarks&&res.landmarks[0]);
+        say(cur?"":"Step back until your shoulders, elbows and both hands are in view.");
+        o.onPose(cur);
+      }
+      draw();
+    }
+
+    async function start(){
+      var my=++session;
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+        say("This browser can’t use the camera for this page. Open the file in Chrome, Edge, Firefox or Safari, or serve the folder from http://localhost.");
+        throw fail("camera","No camera support here.");
+      }
+      say("Starting camera… (allow access if your browser asks)");
+      try{
+        stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:"user"},audio:false});
+      }catch(e){
+        var why="Couldn’t open the camera ("+(e&&e.name||"error")+"). Allow camera access for this page in your browser, then switch Camera mode off and on again.";
+        say(why);throw fail("camera",why);
+      }
+      if(my!==session){stopStream();throw fail("cancelled")}
+      o.video.srcObject=stream;
+      try{await o.video.play()}catch(e){}
+      say("Loading the pose model… (needs internet, first time takes a few seconds)");
+      try{model=await loadModel()}
+      catch(e){
+        var why="Couldn’t load the pose model. Check your internet connection, then switch Camera mode off and on again. ["+(e&&e.message||e)+"]";
+        say(why);throw fail("model",why);                // the camera keeps running so you can see what went wrong
+      }
+      if(my!==session){stopStream();throw fail("cancelled")}
+      say("");lastT=-1;cur=null;tick();
+    }
+
+    function stop(){
+      session++;cancelAnimationFrame(raf);raf=0;stopStream();cur=null;say("");
+      var cv=o.canvas;cv.getContext("2d").clearRect(0,0,cv.width,cv.height);
+    }
+
+    return{start:start,stop:stop};
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Oscilloscope. Locks the trace to the phase of the fundamental (measured over the whole buffer),
+   so filter ringing from high resonance can't make it jitter.
+   src: {analyser(), frequency(), sampleRate()} */
+(function(WS){
+  WS.createScope=function(cv,src){
+    var c=cv.getContext("2d"),buf=null;
+
+    function frame(){
+      var st=getComputedStyle(document.documentElement),w=cv.width,h=cv.height,an=src.analyser();
+      c.clearRect(0,0,w,h);
+      c.strokeStyle=st.getPropertyValue("--line");c.lineWidth=1;
+      c.beginPath();c.moveTo(0,h/2);c.lineTo(w,h/2);c.stroke();
+
+      if(an){
+        if(!buf||buf.length!==an.fftSize)buf=new Float32Array(an.fftSize);
+        an.getFloatTimeDomainData(buf);
+        var n=buf.length,w0=2*Math.PI*Math.max(src.frequency(),1)/src.sampleRate(),per=2*Math.PI/w0,
+            k=Math.max(1,Math.min(4,Math.floor(2000/per))),span=k*per,pk=0,C=0,Sg=0,i;
+        for(i=0;i<n;i++){
+          var xv=buf[i],a=Math.abs(xv);if(a>pk)pk=a;
+          var z=xv*(0.5-0.5*Math.cos(2*Math.PI*i/(n-1)));      // Hann window
+          C+=z*Math.cos(w0*i);Sg+=z*Math.sin(w0*i);
+        }
+        var s=0;
+        if(pk>1e-5){
+          var th=Math.atan2(Sg,C),t0=(th-Math.PI/2)/w0;          // first rising zero of the fundamental
+          t0=t0-Math.floor(t0/per)*per;
+          s=t0+Math.floor((n-span-3-t0)/per)*per;
+        }
+        var gy=h*0.9*Math.min(1,0.5/Math.max(pk,1e-6));
+        c.strokeStyle=st.getPropertyValue("--trace");c.lineWidth=2;c.beginPath();
+        for(var x=0;x<w;x++){
+          var p=s+x*span/(w-1),j=Math.floor(p),f=p-j,
+              v=buf[j]*(1-f)+buf[j+1]*f,y=h/2-v*gy;
+          x?c.lineTo(x,y):c.moveTo(x,y);
+        }
+        c.stroke();
+      }
+      requestAnimationFrame(frame);
+    }
+    frame();
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* Wires the modules together.
+   Each of the 8 voices is: oscillator -> filter -> amplitude envelope (+ filter envelope on the filter).
+   All voices mix into a compressor (so chords don't clip), then the scope and the speakers.
+   Two input modes: the piano keyboard, or Camera mode (your arms shape the wave and set the pitch). */
+(function(){
+  var VOICES=8;
+  var $=function(s){return document.querySelector(s)};
+  var ctx=null,analyser=null,voices=null,lastName="",lastFreq=0;
+
+  var mods={
+    osc:WS.createOscillator($("#oscillator .row")),
+    filter:WS.createFilter($("#filter .row")),
+    fenv:WS.createFilterEnvelope($("#filter-env .row")),
+    aenv:WS.createAmplitudeEnvelope($("#amp-env .row"))
+  };
+  var readout=$("#readout"),modeBtn=$("#cammode"),camNote=$("#camnote");
+
+  function build(){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    var comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=-14;comp.knee.value=12;comp.ratio.value=6;comp.attack.value=0.003;comp.release.value=0.25;
+    analyser=ctx.createAnalyser();analyser.fftSize=16384;
+    comp.connect(analyser);analyser.connect(ctx.destination);
+    voices=WS.createVoiceManager(ctx,mods,comp,VOICES);
+  }
+  function ensureAudio(){            // browsers only allow audio after a user gesture
+    if(!ctx)build();
+    if(ctx.state==="suspended")ctx.resume();
+  }
+  function showReadout(){
+    if(!lastName)return;
+    var n=voices?voices.active():0;
+    readout.textContent=lastName+", "+(Math.round(lastFreq*10)/10)+" Hz"+(n>1?", "+n+" voices":"");
+  }
+
+  /* ---------- input mode 1: piano keyboard ---------- */
+  var kbd=WS.createKeyboard({
+    keys:$("#kb"),octDown:$("#octdn"),octUp:$("#octup"),octLabel:$("#octlbl"),
+    onNoteOn:function(n){
+      ensureAudio();
+      voices.noteOn(n.midi,n.freq);
+      lastName=n.name;lastFreq=n.freq;showReadout();
+    },
+    onNoteOff:function(n){if(voices){voices.noteOff(n.midi);showReadout()}},
+    onAllOff:function(){if(voices){voices.allOff();showReadout()}}
+  });
+
+  /* ---------- input mode 2: camera ---------- */
+  var gate=false,lost=0,logF=0;
+  function stopGesture(){if(gate&&voices)voices.gestureStop();gate=false;lost=0}
+
+  // Called for every camera frame with the arm anchors, or null when the arms aren't visible.
+  function onPose(a){
+    if(!ctx)return;
+    if(!a){if(gate&&++lost>9)stopGesture();return}      // ~0.3 s of lost tracking releases the note
+    lost=0;
+    var l=Math.log(WS.gesture.pitch(a));
+    logF=gate?logF+(l-logF)*0.4:l;                       // smooth the pitch
+    var f=Math.exp(logF),t=WS.gesture.wave(a),pw=ctx.createPeriodicWave(t.real,t.imag);
+    if(!gate){gate=true;voices.gestureStart(f,pw)}else voices.gestureUpdate(f,pw);
+    readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz";
+  }
+
+  var tracker=WS.createPoseTracker({video:$("#camvideo"),canvas:$("#camover"),status:$("#camstatus"),onPose:onPose});
+
+  var pianoBox=$("#piano"),camBox=$("#cam"),camState=$("#camstate");
+  function setCamera(on){
+    modeBtn.setAttribute("aria-checked",on);
+    camState.textContent=on?"On":"Off";
+    pianoBox.hidden=on;                                 // camera view replaces the piano, and vice versa
+    camBox.hidden=!on;
+    mods.osc.lockWave(on);
+    if(on){
+      camNote.textContent="Your arms shape the wave and set the pitch. Volume and envelopes work as usual.";
+      ensureAudio();                                    // this click is the user gesture audio needs
+      kbd.setEnabled(false);
+      tracker.start().catch(function(e){
+        if(e&&e.code==="cancelled")return;
+        camNote.textContent="Camera mode is on, but tracking isn’t running. See the message on the video.";
+      });
+    }else{
+      camNote.textContent="";
+      tracker.stop();stopGesture();kbd.setEnabled(true);
+    }
+  }
+  modeBtn.onclick=function(){setCamera(modeBtn.getAttribute("aria-checked")!=="true")};
+  document.addEventListener("visibilitychange",function(){if(document.hidden)stopGesture()});
+
+  WS.createScope($("#scope"),{
+    analyser:function(){return analyser},
+    frequency:function(){return voices?voices.frequency():110},
+    sampleRate:function(){return ctx?ctx.sampleRate:44100}
+  });
+})();
+
+</script>
+<script>
+  // If the css/js files weren't found (for example the page was opened on its own, away from its folder), say so.
+  if(!window.WS||!WS.createPoseTracker){
+    var b=document.createElement("div");
+    b.style.cssText="position:fixed;top:0;left:0;right:0;padding:12px 16px;background:#7a1f1f;color:#fff;font:14px system-ui,sans-serif;z-index:99";
+    b.textContent="webSynth can’t find its css and js files. Open index.html from inside the unzipped webSynth folder, or open webSynth-standalone.html instead.";
+    document.body.prepend(b);
+  }
+</script>
+</body>
+</html>
