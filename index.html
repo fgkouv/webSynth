@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>webSynth</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>webSynth</h1>
+    <div id="readout">Play a note</div>
+  </header>
+
+  <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
+
+  <div class="kbbar">
+    <span>Click or touch the keys, or play with A–K on your computer keyboard.</span>
+    <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+  </div>
+  <div id="kb" aria-label="Piano keyboard"></div>
+
+  <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
+  <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
+  <section id="filter-env"><h2>Filter envelope</h2><div class="row"></div></section>
+  <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
+
+  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
+</main>
+
+<!-- Classic scripts (no modules), so this works when opened straight from disk. Order matters. -->
+<script src="js/knob.js"></script>
+<script src="js/adsr.js"></script>
+<script src="js/oscillator.js"></script>
+<script src="js/filter.js"></script>
+<script src="js/filter-envelope.js"></script>
+<script src="js/amplitude-envelope.js"></script>
+<script src="js/keyboard.js"></script>
+<script src="js/scope.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
