@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>webSynth</title>
-<meta name="claude:search" content="A small monophonic synthesizer that runs in the browser. Pick a sine, square, triangle or sawtooth wave, shape it with an ADSR amplitude envelope and a 24 dB lowpass filter with cutoff, resonance and its own ADSR filter envelope, and start or stop the sound. Looks like a hardware synth panel with a live oscilloscope. Similar to a Moog-style subtractive synth.">
+<meta name="claude:search" content="A small monophonic synthesizer that runs in the browser. Pick a sine, square, triangle or sawtooth wave, shape it with an ADSR amplitude envelope and a 24 dB lowpass filter with cutoff, resonance and its own ADSR filter envelope, and play notes on a clickable piano keyboard. Looks like a hardware synth panel with a live oscilloscope. Similar to a Moog-style subtractive synth.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{
@@ -26,10 +26,16 @@ main{width:100%;max-width:760px;background:var(--panel);border:1px solid var(--l
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.01em}
 h2{font-size:14px;margin:0 0 12px;font-weight:600;color:var(--mute)}
-#power{font:inherit;font-weight:700;padding:12px 28px;min-width:130px;border-radius:999px;border:2px solid var(--accent);
-  background:transparent;color:var(--accent);cursor:pointer}
-#power[aria-pressed="true"]{background:var(--accent);color:var(--panel)}
-#power:focus-visible,.wave button:focus-visible,.knob:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#readout{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.kbbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mute)}
+.oct{display:flex;align-items:center;gap:8px;color:var(--ink);font-variant-numeric:tabular-nums}
+.oct button{font:inherit;width:32px;height:32px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
+#kb{display:flex;height:150px;margin-bottom:16px;user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer}
+.wht{flex:1;min-width:0;position:relative;background:#efeadb;border:1px solid #8a948f;border-left-width:0;border-radius:0 0 4px 4px;display:flex;align-items:flex-end;justify-content:center;font-size:11px;color:#5a666b;padding-bottom:6px}
+.wht:first-child{border-left-width:1px}
+.wht.down,.blk.down{background:var(--accent)}
+.blk{position:absolute;top:-1px;right:-30%;width:60%;height:62%;background:#1b2125;border-radius:0 0 3px 3px;z-index:2}
+.oct button:focus-visible,.wave button:focus-visible,.knob:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px;margin-bottom:16px}
 section{border-top:1px solid var(--line);padding:14px 0}
 .row{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end}
@@ -50,9 +56,14 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 <main>
   <header>
     <h1>webSynth</h1>
-    <button id="power" aria-pressed="false">Start</button>
+    <div id="readout">Play a note</div>
   </header>
   <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
+  <div class="kbbar">
+    <span>Click or touch the keys, or play with A–K on your computer keyboard.</span>
+    <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+  </div>
+  <div id="kb" aria-label="Piano keyboard"></div>
 
   <section>
     <h2>Oscillator</h2>
@@ -73,7 +84,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     <h2>Amplitude envelope</h2>
     <div class="row" id="k-env"></div>
   </section>
-  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Space starts and stops. The envelope times are read each time you press Start.</p>
+  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
 </main>
 
 <script>
@@ -114,7 +125,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   var sec=function(v){return v<1?Math.round(v*1000)+" ms":v.toFixed(2)+" s"};
   var pct=function(v){return Math.round(v*100)+"%"};
 
-  knob(document.getElementById("k-osc"),{key:"freq",label:"Pitch",min:27.5,max:880,log:true,fmt:hz,onInput:function(v){if(osc)osc.frequency.setTargetAtTime(v,ctx.currentTime,0.01)}});
+  
   knob(document.getElementById("k-osc"),{key:"vol",label:"Volume",min:0,max:1,fmt:pct,onInput:function(v){if(master)master.gain.setTargetAtTime(v*0.5,ctx.currentTime,0.01)}});
   knob(document.getElementById("k-filter"),{key:"cutoff",label:"Cutoff",min:20,max:18000,log:true,fmt:hz,onInput:setFilter});
   knob(document.getElementById("k-filter"),{key:"res",label:"Resonance",min:0,max:1,fmt:pct,onInput:setFilter});
@@ -181,19 +192,80 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   }
   function gateOn(){attack(env.gain,S.a,S.d,S.s);attack(fcs.offset,S.fa,S.fd,S.fs)}
   function gateOff(){release(env.gain,S.r);release(fcs.offset,S.fr)}
-  var btn=document.getElementById("power");
-  function toggle(){
+  /* ---------- keyboard (monophonic, last note wins) ---------- */
+  var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],BLACK={1:1,3:1,6:1,8:1,10:1};
+  var base=2,held=[],keyEls={},ptrs={},down={};
+  var kb=document.getElementById("kb"),readout=document.getElementById("readout");
+  function midiOf(i){return 12*(base+1)+i}
+  function freqOf(m){return 440*Math.pow(2,(m-69)/12)}
+  function nameOf(m){return NAMES[m%12]+(Math.floor(m/12)-1)}
+  function buildKeys(){
+    kb.innerHTML="";keyEls={};var last=null;
+    for(var i=0;i<=24;i++){
+      var m=midiOf(i),el=document.createElement("div");
+      el.dataset.m=m;
+      if(BLACK[i%12]){el.className="blk";last.appendChild(el)}
+      else{el.className="wht";if(i%12===0)el.textContent=nameOf(m);kb.appendChild(el);last=el}
+      keyEls[m]=el;
+    }
+    document.getElementById("octlbl").textContent=nameOf(midiOf(0))+"–"+nameOf(midiOf(24));
+  }
+  function noteOn(m){
     if(!ctx)build();
     if(ctx.state==="suspended")ctx.resume();
-    on=!on;
-    on?gateOn():gateOff();
-    btn.setAttribute("aria-pressed",on);
-    btn.textContent=on?"Stop":"Start";
+    held=held.filter(function(x){return x!==m});held.push(m);
+    S.freq=freqOf(m);
+    osc.frequency.setTargetAtTime(S.freq,ctx.currentTime,0.004);
+    gateOn();
+    readout.textContent=nameOf(m)+", "+(Math.round(S.freq*10)/10)+" Hz";
   }
-  btn.onclick=toggle;
-  document.addEventListener("keydown",function(e){
-    if(e.code==="Space"&&!e.repeat&&document.activeElement.tagName!=="BUTTON"){e.preventDefault();toggle()}
+  function noteOff(m){
+    held=held.filter(function(x){return x!==m});
+    if(!ctx)return;
+    if(!held.length)gateOff();
+    else osc.frequency.setTargetAtTime(freqOf(held[held.length-1]),ctx.currentTime,0.004);
+  }
+  function press(m){noteOn(m);if(keyEls[m])keyEls[m].classList.add("down")}
+  function lift(m){noteOff(m);if(keyEls[m])keyEls[m].classList.remove("down")}
+  function allOff(){
+    held=[];ptrs={};down={};
+    for(var m in keyEls)keyEls[m].classList.remove("down");
+    if(ctx)gateOff();
+  }
+  function keyAt(x,y){
+    var e=document.elementFromPoint(x,y);e=e&&e.closest&&e.closest("[data-m]");
+    return e&&kb.contains(e)?+e.dataset.m:null;
+  }
+  kb.addEventListener("pointerdown",function(e){
+    var m=keyAt(e.clientX,e.clientY);if(m===null)return;
+    e.preventDefault();kb.setPointerCapture(e.pointerId);ptrs[e.pointerId]=m;press(m);
   });
+  kb.addEventListener("pointermove",function(e){
+    if(!(e.pointerId in ptrs))return;
+    var m=keyAt(e.clientX,e.clientY),o=ptrs[e.pointerId];
+    if(m!==null&&m!==o){ptrs[e.pointerId]=m;press(m);lift(o)}   // slide across keys to glide
+  });
+  function end(e){if(e.pointerId in ptrs){lift(ptrs[e.pointerId]);delete ptrs[e.pointerId]}}
+  kb.addEventListener("pointerup",end);kb.addEventListener("pointercancel",end);
+
+  var KEYMAP={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12,o:13,l:14,p:15,";":16};
+  document.addEventListener("keydown",function(e){
+    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+    var i=KEYMAP[e.key.toLowerCase()];
+    if(i===undefined||down[e.code]!==undefined)return;
+    e.preventDefault();down[e.code]=midiOf(i);press(down[e.code]);
+  });
+  document.addEventListener("keyup",function(e){
+    if(down[e.code]!==undefined){lift(down[e.code]);delete down[e.code]}
+  });
+  window.addEventListener("blur",allOff);
+  function shift(d){
+    var nb=Math.max(0,Math.min(6,base+d));if(nb===base)return;
+    allOff();base=nb;buildKeys();
+  }
+  document.getElementById("octdn").onclick=function(){shift(-1)};
+  document.getElementById("octup").onclick=function(){shift(1)};
+  buildKeys();
 
   /* ---------- scope ---------- */
   var cv=document.getElementById("scope"),c=cv.getContext("2d"),buf=new Float32Array(16384);
