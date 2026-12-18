@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Mono synth</title>
-<meta name="claude:search" content="A small monophonic synthesizer that runs in the browser. Pick a sine, square, triangle or sawtooth wave, shape it with an ADSR envelope and a 24 dB lowpass filter with cutoff and resonance knobs, and start or stop the sound. Looks like a hardware synth panel with a live oscilloscope. Similar to a Moog-style subtractive synth.">
+<title>webSynth</title>
+<meta name="claude:search" content="A small monophonic synthesizer that runs in the browser. Pick a sine, square, triangle or sawtooth wave, shape it with an ADSR amplitude envelope and a 24 dB lowpass filter with cutoff, resonance and its own ADSR filter envelope, and start or stop the sound. Looks like a hardware synth panel with a live oscilloscope. Similar to a Moog-style subtractive synth.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{
@@ -49,7 +49,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 <body>
 <main>
   <header>
-    <h1>Mono synth</h1>
+    <h1>webSynth</h1>
     <button id="power" aria-pressed="false">Start</button>
   </header>
   <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
@@ -66,6 +66,10 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     <div class="row" id="k-filter"></div>
   </section>
   <section>
+    <h2>Filter envelope</h2>
+    <div class="row" id="k-fenv"></div>
+  </section>
+  <section>
     <h2>Amplitude envelope</h2>
     <div class="row" id="k-env"></div>
   </section>
@@ -74,8 +78,8 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
 <script>
 (function(){
-  var S={wave:"sawtooth",freq:110,vol:0.5,cutoff:1200,res:0.3,a:0.02,d:0.3,s:0.6,r:0.6};
-  var ctx,osc,f1,f2,env,master,an,on=false;
+  var S={wave:"sawtooth",freq:110,vol:0.5,cutoff:400,res:0.3,a:0.02,d:0.3,s:0.6,r:0.6,famt:0.6,fa:0.01,fd:0.4,fs:0.2,fr:0.5};
+  var ctx,osc,f1,f2,env,master,an,fcs,fenv,FOCT=7,on=false;
 
   /* ---------- knobs ---------- */
   function knob(host,o){
@@ -114,6 +118,12 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   knob(document.getElementById("k-osc"),{key:"vol",label:"Volume",min:0,max:1,fmt:pct,onInput:function(v){if(master)master.gain.setTargetAtTime(v*0.5,ctx.currentTime,0.01)}});
   knob(document.getElementById("k-filter"),{key:"cutoff",label:"Cutoff",min:20,max:18000,log:true,fmt:hz,onInput:setFilter});
   knob(document.getElementById("k-filter"),{key:"res",label:"Resonance",min:0,max:1,fmt:pct,onInput:setFilter});
+  var oct=function(v){return (v>=0?"+":"")+(v*FOCT).toFixed(1)+" oct"};
+  knob(document.getElementById("k-fenv"),{key:"famt",label:"Amount",min:-1,max:1,fmt:oct,onInput:function(v){if(fenv)fenv.gain.setTargetAtTime(v*FOCT*1200,ctx.currentTime,0.01)}});
+  knob(document.getElementById("k-fenv"),{key:"fa",label:"Attack",min:0.001,max:4,log:true,fmt:sec});
+  knob(document.getElementById("k-fenv"),{key:"fd",label:"Decay",min:0.005,max:4,log:true,fmt:sec});
+  knob(document.getElementById("k-fenv"),{key:"fs",label:"Sustain",min:0,max:1,fmt:pct});
+  knob(document.getElementById("k-fenv"),{key:"fr",label:"Release",min:0.005,max:6,log:true,fmt:sec});
   knob(document.getElementById("k-env"),{key:"a",label:"Attack",min:0.001,max:4,log:true,fmt:sec});
   knob(document.getElementById("k-env"),{key:"d",label:"Decay",min:0.005,max:4,log:true,fmt:sec});
   knob(document.getElementById("k-env"),{key:"s",label:"Sustain",min:0,max:1,fmt:pct});
@@ -148,23 +158,29 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     f1=ctx.createBiquadFilter();f2=ctx.createBiquadFilter();
     f1.type=f2.type="lowpass";
     env=ctx.createGain();env.gain.value=0;
+    // Filter envelope: a constant source shaped by ADSR, scaled to cents and fed to both filters' detune
+    fcs=ctx.createConstantSource();fcs.offset.value=0;
+    fenv=ctx.createGain();fenv.gain.value=S.famt*FOCT*1200;
+    fcs.connect(fenv);fenv.connect(f1.detune);fenv.connect(f2.detune);fcs.start();
     master=ctx.createGain();master.gain.value=S.vol*0.5;
-    an=ctx.createAnalyser();an.fftSize=2048;
+    an=ctx.createAnalyser();an.fftSize=16384;
     osc.connect(f1);f1.connect(f2);f2.connect(env);env.connect(master);master.connect(an);an.connect(ctx.destination);
     setFilter();osc.start();
   }
-  function gateOn(){
-    var t=ctx.currentTime,g=env.gain;
+  function attack(g,a,d,s){
+    var t=ctx.currentTime;
     g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
-    g.linearRampToValueAtTime(1,t+S.a);
-    g.setTargetAtTime(S.s,t+S.a,S.d/3);
+    g.linearRampToValueAtTime(1,t+a);
+    g.setTargetAtTime(s,t+a,d/3);
   }
-  function gateOff(){
-    var t=ctx.currentTime,g=env.gain;
+  function release(g,r){
+    var t=ctx.currentTime;
     if(g.cancelAndHoldAtTime){g.cancelAndHoldAtTime(t)}
     else{var v=g.value;g.cancelScheduledValues(t);g.setValueAtTime(v,t)}
-    g.setTargetAtTime(0,t,S.r/4);
+    g.setTargetAtTime(0,t,r/4);
   }
+  function gateOn(){attack(env.gain,S.a,S.d,S.s);attack(fcs.offset,S.fa,S.fd,S.fs)}
+  function gateOff(){release(env.gain,S.r);release(fcs.offset,S.fr)}
   var btn=document.getElementById("power");
   function toggle(){
     if(!ctx)build();
@@ -180,7 +196,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   });
 
   /* ---------- scope ---------- */
-  var cv=document.getElementById("scope"),c=cv.getContext("2d"),buf=new Float32Array(2048);
+  var cv=document.getElementById("scope"),c=cv.getContext("2d"),buf=new Float32Array(16384);
   function frame(){
     var st=getComputedStyle(document.documentElement),w=cv.width,h=cv.height;
     c.clearRect(0,0,w,h);
@@ -188,10 +204,26 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     c.beginPath();c.moveTo(0,h/2);c.lineTo(w,h/2);c.stroke();
     if(an){
       an.getFloatTimeDomainData(buf);
-      var s=0;for(var i=0;i<1024;i++){if(buf[i]<0&&buf[i+1]>=0){s=i;break}}
+      // Lock the trace to the phase of the fundamental, measured over the whole buffer (Hann-windowed).
+      // Resonance ringing adds extra zero crossings, but it can't move the fundamental's phase.
+      var n=buf.length,w0=2*Math.PI*Math.max(osc.frequency.value,1)/ctx.sampleRate,per=2*Math.PI/w0,
+          k=Math.max(1,Math.min(4,Math.floor(2000/per))),span=k*per,pk=0,C=0,Sg=0,i;
+      for(i=0;i<n;i++){
+        var xv=buf[i],a=Math.abs(xv);if(a>pk)pk=a;
+        var z=xv*(0.5-0.5*Math.cos(2*Math.PI*i/(n-1)));
+        C+=z*Math.cos(w0*i);Sg+=z*Math.sin(w0*i);
+      }
+      var s=0;
+      if(pk>1e-5){
+        var th=Math.atan2(Sg,C),t0=(th-Math.PI/2)/w0;
+        t0=t0-Math.floor(t0/per)*per;
+        s=t0+Math.floor((n-span-3-t0)/per)*per;
+      }
+      var gy=h*0.9*Math.min(1,0.5/Math.max(pk,1e-6));
       c.strokeStyle=st.getPropertyValue("--trace");c.lineWidth=2;c.beginPath();
       for(var x=0;x<w;x++){
-        var v=buf[s+Math.floor(x*1000/w)]||0,y=h/2-v*h*0.9;
+        var p=s+x*span/(w-1),j=Math.floor(p),f=p-j,
+            v=buf[j]*(1-f)+buf[j+1]*f,y=h/2-v*gy;
         x?c.lineTo(x,y):c.moveTo(x,y);
       }
       c.stroke();
