@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mono synth</title>
+<meta name="claude:search" content="A small monophonic synthesizer that runs in the browser. Pick a sine, square, triangle or sawtooth wave, shape it with an ADSR envelope and a 24 dB lowpass filter with cutoff and resonance knobs, and start or stop the sound. Looks like a hardware synth panel with a live oscilloscope. Similar to a Moog-style subtractive synth.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light dark;
+  --bg:#c9cfd1;--panel:#e3e7e8;--ink:#1d2327;--mute:#5a666b;--line:#9aa5a9;
+  --knob:#2a3136;--knob-ink:#e3e7e8;--accent:#b4680f;--scope:#f6f1e4;--trace:#b4680f;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14181a;--panel:#22282c;--ink:#e6e2d6;--mute:#8e9a9f;--line:#3b454a;
+  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--scope:#0f1315;--trace:#f0b429;}}
+:root[data-theme="dark"]{
+  --bg:#14181a;--panel:#22282c;--ink:#e6e2d6;--mute:#8e9a9f;--line:#3b454a;
+  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--scope:#0f1315;--trace:#f0b429;}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;
+  min-height:100vh;display:flex;justify-content:center;padding:24px 14px}
+main{width:100%;max-width:760px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.01em}
+h2{font-size:14px;margin:0 0 12px;font-weight:600;color:var(--mute)}
+#power{font:inherit;font-weight:700;padding:12px 28px;min-width:130px;border-radius:999px;border:2px solid var(--accent);
+  background:transparent;color:var(--accent);cursor:pointer}
+#power[aria-pressed="true"]{background:var(--accent);color:var(--panel)}
+#power:focus-visible,.wave button:focus-visible,.knob:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px;margin-bottom:16px}
+section{border-top:1px solid var(--line);padding:14px 0}
+.row{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end}
+.wave{display:flex;gap:6px;flex-wrap:wrap}
+.wave button{font:inherit;padding:7px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
+.wave button[aria-checked="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.knob{width:78px;text-align:center;user-select:none;touch-action:none;cursor:ns-resize;border-radius:8px}
+.knob svg{width:64px;height:64px;display:block;margin:0 auto}
+.knob .arc{fill:none;stroke:var(--line);stroke-width:2}
+.knob .body{fill:var(--knob)}
+.knob .ptr{stroke:var(--knob-ink);stroke-width:3;stroke-linecap:round}
+.knob .val{font-size:13px;font-variant-numeric:tabular-nums;margin-top:4px}
+.knob .lbl{font-size:12px;color:var(--mute)}
+p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Mono synth</h1>
+    <button id="power" aria-pressed="false">Start</button>
+  </header>
+  <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
+
+  <section>
+    <h2>Oscillator</h2>
+    <div class="row">
+      <div class="wave" role="radiogroup" aria-label="Waveform" id="waves"></div>
+      <div id="k-osc" class="row"></div>
+    </div>
+  </section>
+  <section>
+    <h2>Filter: 24 dB lowpass</h2>
+    <div class="row" id="k-filter"></div>
+  </section>
+  <section>
+    <h2>Amplitude envelope</h2>
+    <div class="row" id="k-env"></div>
+  </section>
+  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Space starts and stops. The envelope times are read each time you press Start.</p>
+</main>
+
+<script>
+(function(){
+  var S={wave:"sawtooth",freq:110,vol:0.5,cutoff:1200,res:0.3,a:0.02,d:0.3,s:0.6,r:0.6};
+  var ctx,osc,f1,f2,env,master,an,on=false;
+
+  /* ---------- knobs ---------- */
+  function knob(host,o){
+    var el=document.createElement("div");
+    el.className="knob";el.tabIndex=0;el.setAttribute("role","slider");el.setAttribute("aria-label",o.label);
+    el.innerHTML='<svg viewBox="0 0 64 64"><circle class="arc" cx="32" cy="32" r="30"/><circle class="body" cx="32" cy="32" r="22"/><line class="ptr" x1="32" y1="32" x2="32" y2="14"/></svg><div class="val"></div><div class="lbl">'+o.label+'</div>';
+    host.appendChild(el);
+    var ptr=el.querySelector(".ptr"),val=el.querySelector(".val");
+    function toT(v){return o.log?Math.log(v/o.min)/Math.log(o.max/o.min):(v-o.min)/(o.max-o.min)}
+    function toV(t){return o.log?o.min*Math.pow(o.max/o.min,t):o.min+t*(o.max-o.min)}
+    var t=toT(S[o.key]);
+    function draw(){
+      ptr.setAttribute("transform","rotate("+(-135+t*270)+" 32 32)");
+      var v=S[o.key];val.textContent=o.fmt(v);
+      el.setAttribute("aria-valuetext",o.fmt(v));
+    }
+    function set(n){t=Math.max(0,Math.min(1,n));S[o.key]=toV(t);draw();if(o.onInput)o.onInput(S[o.key])}
+    var y0=null,t0=0;
+    el.addEventListener("pointerdown",function(e){y0=e.clientY;t0=t;el.setPointerCapture(e.pointerId);e.preventDefault()});
+    el.addEventListener("pointermove",function(e){if(y0!==null)set(t0+(y0-e.clientY)/160)});
+    el.addEventListener("pointerup",function(){y0=null});
+    el.addEventListener("pointercancel",function(){y0=null});
+    el.addEventListener("wheel",function(e){e.preventDefault();set(t-Math.sign(e.deltaY)*0.03)},{passive:false});
+    el.addEventListener("dblclick",function(){set(toT(o.def))});
+    el.addEventListener("keydown",function(e){
+      if(e.key==="ArrowUp"||e.key==="ArrowRight"){set(t+0.02);e.preventDefault()}
+      if(e.key==="ArrowDown"||e.key==="ArrowLeft"){set(t-0.02);e.preventDefault()}
+    });
+    o.def=S[o.key];draw();
+  }
+  var hz=function(v){return v<1000?v.toFixed(v<100?1:0)+" Hz":(v/1000).toFixed(2)+" kHz"};
+  var sec=function(v){return v<1?Math.round(v*1000)+" ms":v.toFixed(2)+" s"};
+  var pct=function(v){return Math.round(v*100)+"%"};
+
+  knob(document.getElementById("k-osc"),{key:"freq",label:"Pitch",min:27.5,max:880,log:true,fmt:hz,onInput:function(v){if(osc)osc.frequency.setTargetAtTime(v,ctx.currentTime,0.01)}});
+  knob(document.getElementById("k-osc"),{key:"vol",label:"Volume",min:0,max:1,fmt:pct,onInput:function(v){if(master)master.gain.setTargetAtTime(v*0.5,ctx.currentTime,0.01)}});
+  knob(document.getElementById("k-filter"),{key:"cutoff",label:"Cutoff",min:20,max:18000,log:true,fmt:hz,onInput:setFilter});
+  knob(document.getElementById("k-filter"),{key:"res",label:"Resonance",min:0,max:1,fmt:pct,onInput:setFilter});
+  knob(document.getElementById("k-env"),{key:"a",label:"Attack",min:0.001,max:4,log:true,fmt:sec});
+  knob(document.getElementById("k-env"),{key:"d",label:"Decay",min:0.005,max:4,log:true,fmt:sec});
+  knob(document.getElementById("k-env"),{key:"s",label:"Sustain",min:0,max:1,fmt:pct});
+  knob(document.getElementById("k-env"),{key:"r",label:"Release",min:0.005,max:6,log:true,fmt:sec});
+
+  /* ---------- wave selector ---------- */
+  var wbox=document.getElementById("waves");
+  ["sine","square","triangle","sawtooth"].forEach(function(w){
+    var b=document.createElement("button");
+    b.textContent=w[0].toUpperCase()+w.slice(1);b.setAttribute("role","radio");
+    b.setAttribute("aria-checked",w===S.wave);
+    b.onclick=function(){
+      S.wave=w;if(osc)osc.type=w;
+      wbox.querySelectorAll("button").forEach(function(x){x.setAttribute("aria-checked",x===b)});
+    };
+    wbox.appendChild(b);
+  });
+
+  /* ---------- audio ---------- */
+  // Two cascaded 12 dB lowpass biquads give a 24 dB per octave slope, like a Moog ladder.
+  function setFilter(){
+    if(!ctx)return;
+    var t=ctx.currentTime;
+    f1.frequency.setTargetAtTime(S.cutoff,t,0.01);
+    f2.frequency.setTargetAtTime(S.cutoff,t,0.01);
+    f1.Q.setTargetAtTime(S.res*6,t,0.01);
+    f2.Q.setTargetAtTime(Math.pow(S.res,1.5)*24,t,0.01);
+  }
+  function build(){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    osc=ctx.createOscillator();osc.type=S.wave;osc.frequency.value=S.freq;
+    f1=ctx.createBiquadFilter();f2=ctx.createBiquadFilter();
+    f1.type=f2.type="lowpass";
+    env=ctx.createGain();env.gain.value=0;
+    master=ctx.createGain();master.gain.value=S.vol*0.5;
+    an=ctx.createAnalyser();an.fftSize=2048;
+    osc.connect(f1);f1.connect(f2);f2.connect(env);env.connect(master);master.connect(an);an.connect(ctx.destination);
+    setFilter();osc.start();
+  }
+  function gateOn(){
+    var t=ctx.currentTime,g=env.gain;
+    g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
+    g.linearRampToValueAtTime(1,t+S.a);
+    g.setTargetAtTime(S.s,t+S.a,S.d/3);
+  }
+  function gateOff(){
+    var t=ctx.currentTime,g=env.gain;
+    if(g.cancelAndHoldAtTime){g.cancelAndHoldAtTime(t)}
+    else{var v=g.value;g.cancelScheduledValues(t);g.setValueAtTime(v,t)}
+    g.setTargetAtTime(0,t,S.r/4);
+  }
+  var btn=document.getElementById("power");
+  function toggle(){
+    if(!ctx)build();
+    if(ctx.state==="suspended")ctx.resume();
+    on=!on;
+    on?gateOn():gateOff();
+    btn.setAttribute("aria-pressed",on);
+    btn.textContent=on?"Stop":"Start";
+  }
+  btn.onclick=toggle;
+  document.addEventListener("keydown",function(e){
+    if(e.code==="Space"&&!e.repeat&&document.activeElement.tagName!=="BUTTON"){e.preventDefault();toggle()}
+  });
+
+  /* ---------- scope ---------- */
+  var cv=document.getElementById("scope"),c=cv.getContext("2d"),buf=new Float32Array(2048);
+  function frame(){
+    var st=getComputedStyle(document.documentElement),w=cv.width,h=cv.height;
+    c.clearRect(0,0,w,h);
+    c.strokeStyle=st.getPropertyValue("--line");c.lineWidth=1;
+    c.beginPath();c.moveTo(0,h/2);c.lineTo(w,h/2);c.stroke();
+    if(an){
+      an.getFloatTimeDomainData(buf);
+      var s=0;for(var i=0;i<1024;i++){if(buf[i]<0&&buf[i+1]>=0){s=i;break}}
+      c.strokeStyle=st.getPropertyValue("--trace");c.lineWidth=2;c.beginPath();
+      for(var x=0;x<w;x++){
+        var v=buf[s+Math.floor(x*1000/w)]||0,y=h/2-v*h*0.9;
+        x?c.lineTo(x,y):c.moveTo(x,y);
+      }
+      c.stroke();
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+})();
+</script>
+</body>
+</html>
