@@ -24,7 +24,7 @@
       logF=gate?logF+(l-logF)*0.4:l;                      // smooth the pitch
       var f=Math.exp(logF),t=WS.gesture.wave(a),pw=ctx.createPeriodicWave(t.real,t.imag);
       if(!gate){gate=true;voices.gestureStart(f,pw)}else voices.gestureUpdate(f,pw);
-      readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz, "+a.pts.length+" points";
+      readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz, "+(a.pts.length+a.fingers.length)+" points";
     }
 
     var tracker=WS.createPoseTracker({video:$("#camvideo"),canvas:$("#camover"),status:$("#camstatus"),onPose:onPose});

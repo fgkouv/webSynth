@@ -15,6 +15,10 @@
                   [9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
   var TIPS={4:1,8:1,12:1,16:1,20:1},PALM_IDX=[0,5,9,13,17];
 
+  // Smoothing per frame: 1 = none, lower = steadier but slower to follow. Finger points jitter the most, so they get more.
+  var SMOOTH_BODY=0.5,SMOOTH_FINGERS=0.2;
+  function isFinger(id){return /^h[LR]\d+$/.test(id)}
+
   function loadModels(){
     if(!loading){
       loading=(async function(){
@@ -91,26 +95,29 @@
         if(p.d>0.25||usedH[p.hi]||usedS[p.side])return;
         usedH[p.hi]=usedS[p.side]=true;assigned[p.side]=hands[p.hi];
       });
-      Object.keys(assigned).forEach(function(side){
+      ["L","R"].forEach(function(side){                                      // fixed order keeps the point list stable
         var h=assigned[side],x=0,y=0;
+        if(!h)return;
         for(i=0;i<21;i++)put("h"+side+i,h[i]);
         PALM_IDX.forEach(function(k){x+=h[k].x;y+=h[k].y});
         m["p"+side]={x:x/PALM_IDX.length,y:y/PALM_IDX.length};
       });
 
       Object.keys(m).forEach(function(id){                                   // smooth each point over time
-        var q=prev&&prev[id];
-        if(q){m[id].x=q.x+(m[id].x-q.x)*0.5;m[id].y=q.y+(m[id].y-q.y)*0.5}
+        var q=prev&&prev[id],a=isFinger(id)?SMOOTH_FINGERS:SMOOTH_BODY;
+        if(q){m[id].x=q.x+(m[id].x-q.x)*a;m[id].y=q.y+(m[id].y-q.y)*a}
       });
       prev=m;
 
       var width=Math.hypot((m.sR.x-m.sL.x)*aspect,m.sR.y-m.sL.y);
       if(!(width>0.02))return null;
-      var pts=Object.keys(m).filter(function(id){return id!=="pL"&&id!=="pR"}).map(function(id){return m[id]});
+      var ids=Object.keys(m),get=function(id){return m[id]};
+      var pts=ids.filter(function(id){return id!=="pL"&&id!=="pR"&&!isFinger(id)}).map(get);   // body points
+      var fingers=ids.filter(isFinger).map(get);                                              // hand points
       function hand(side){if(!m["h"+side+"0"])return null;var a=[];for(var k=0;k<21;k++)a.push(m["h"+side+k]);return a}
       function neck(side,ear,sh){return m["n"+side+"1"]?[m[ear],m["n"+side+"1"],m["n"+side+"2"],m[sh]]:null}
       return{
-        pts:pts,width:width,aspect:aspect,
+        pts:pts,fingers:fingers,width:width,aspect:aspect,
         palms:[m.pL,m.pR],shoulders:[m.sL,m.sR],
         chain:[m.pL,m.eL,m.sL,m.sR,m.eR,m.pR],                               // for drawing
         necks:[neck("L","f7","sL"),neck("R","f8","sR")].filter(Boolean),
