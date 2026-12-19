@@ -15,11 +15,26 @@
 
   <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
 
-  <div class="kbbar">
-    <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
-    <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+  <div class="modebar">
+    <span class="switchrow">
+      <button id="cammode" class="switch" role="switch" aria-checked="false" aria-label="Camera mode"><span></span></button>
+      <label for="cammode">Camera mode: <b id="camstate">Off</b></label>
+    </span>
+    <span id="camnote"></span>
   </div>
-  <div id="kb" aria-label="Piano keyboard"></div>
+
+  <div id="piano">
+    <div class="kbbar">
+      <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
+      <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+    </div>
+    <div id="kb" aria-label="Piano keyboard"></div>
+  </div>
+  <div id="cam" hidden>
+    <video id="camvideo" playsinline muted></video>
+    <canvas id="camover"></canvas>
+    <div id="camstatus"></div>
+  </div>
 
   <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
   <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
@@ -30,16 +45,28 @@
 </main>
 
 <!-- Classic scripts (no modules), so this works when opened straight from disk. Order matters. -->
-<script src="js/knob.js"></script>
-<script src="js/adsr.js"></script>
-<script src="js/oscillator.js"></script>
-<script src="js/filter.js"></script>
-<script src="js/filter-envelope.js"></script>
-<script src="js/amplitude-envelope.js"></script>
-<script src="js/voice.js"></script>
-<script src="js/voice-manager.js"></script>
-<script src="js/keyboard.js"></script>
-<script src="js/scope.js"></script>
+<script src="js/ui/knob.js"></script>
+<script src="js/audio/adsr.js"></script>
+<script src="js/audio/oscillator.js"></script>
+<script src="js/audio/filter.js"></script>
+<script src="js/audio/filter-envelope.js"></script>
+<script src="js/audio/amplitude-envelope.js"></script>
+<script src="js/audio/voice.js"></script>
+<script src="js/audio/voice-manager.js"></script>
+<script src="js/input/keyboard.js"></script>
+<script src="js/input/gesture-map.js"></script>
+<script src="js/input/pose-tracker.js"></script>
+<script src="js/input/camera-mode.js"></script>
+<script src="js/ui/scope.js"></script>
 <script src="js/main.js"></script>
+<script>
+  // If the css/js files weren't found (for example the page was opened on its own, away from its folder), say so.
+  if(!window.WS||!WS.createPoseTracker){
+    var b=document.createElement("div");
+    b.style.cssText="position:fixed;top:0;left:0;right:0;padding:12px 16px;background:#7a1f1f;color:#fff;font:14px system-ui,sans-serif;z-index:99";
+    b.textContent="webSynth can’t find its css and js files. Open index.html from inside the unzipped webSynth folder, or use dist/webSynth.html, which is one self-contained file.";
+    document.body.prepend(b);
+  }
+</script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* Camera mode: the second input mode. Owns the Camera mode switch, swaps the piano for the camera view,
-   and turns arm poses into notes on voice 0 (pitch + wave shape only; loudness stays with the Volume knob).
+   and turns body poses into notes on voice 0 (pitch + wave shape only; loudness stays with the Volume knob).
    deps: {audio:{ensure(), ctx(), voices()}, osc (oscillator module), keyboard} */
 (function(WS){
   WS.createCameraMode=function(d){
@@ -24,7 +24,7 @@
       logF=gate?logF+(l-logF)*0.4:l;                      // smooth the pitch
       var f=Math.exp(logF),t=WS.gesture.wave(a),pw=ctx.createPeriodicWave(t.real,t.imag);
       if(!gate){gate=true;voices.gestureStart(f,pw)}else voices.gestureUpdate(f,pw);
-      readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz";
+      readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz, "+a.pts.length+" points";
     }
 
     var tracker=WS.createPoseTracker({video:$("#camvideo"),canvas:$("#camover"),status:$("#camstatus"),onPose:onPose});
