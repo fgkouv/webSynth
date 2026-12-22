@@ -1,7 +1,7 @@
 /* The page as a graph of audio nodes.
-   Right now the graph has exactly one node, the whole synth:
+   The graph has two nodes: the whole synth, then a gain stage whose core is a C++ class (WebAssembly):
 
-        [ Synth ] ---> [ Output ] ---> speakers (and the oscilloscope)
+        [ Synth ] ---> [ Gain (C++) ] ---> [ Output ] ---> speakers (and the oscilloscope)
 
    The synth node has two input sources, chosen with its setSource():
    the wave generators (played with the piano keyboard) or the camera (Camera mode). */
@@ -13,7 +13,9 @@
   var synth=graph.add(WS.createSynthNode({
     osc:$("#oscillator .row"),filter:$("#filter .row"),fenv:$("#filter-env .row"),aenv:$("#amp-env .row")
   }));
-  graph.connect(synth,graph.output);
+  var gain=graph.add(WS.createGainNode($("#cppgain .row"),$("#cppgain .nodemsg")));
+  graph.connect(synth,gain);
+  graph.connect(gain,graph.output);
 
   // Show the graph's signal path in the header.
   (function(){
@@ -56,5 +58,5 @@
     sampleRate:function(){var c=graph.ctx();return c?c.sampleRate:44100}
   });
 
-  WS.app={graph:graph,synth:synth};                         // handy for poking at in the browser console
+  WS.app={graph:graph,synth:synth,gain:gain};                         // handy for poking at in the browser console
 })();

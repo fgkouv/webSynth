@@ -42,6 +42,7 @@
   <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
   <section id="filter-env"><h2>Filter envelope</h2><div class="row"></div></section>
   <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
+  <section id="cppgain"><h2>Next node in the graph: Gain, a C++ class running as WebAssembly</h2><div class="row"></div><p class="nodemsg"></p></section>
 
   <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
 </main>
@@ -59,6 +60,10 @@
 <script src="js/audio/audio-node.js"></script>
 <script src="js/audio/graph.js"></script>
 <script src="js/audio/synth-node.js"></script>
+<script src="js/audio/wasm/gain-wasm.js"></script>
+<script src="js/audio/wasm-worklet.js"></script>
+<script src="js/audio/wasm-node.js"></script>
+<script src="js/audio/gain-node.js"></script>
 <script src="js/input/keyboard.js"></script>
 <script src="js/input/gesture-map.js"></script>
 <script src="js/input/pose-tracker.js"></script>
