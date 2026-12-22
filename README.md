@@ -25,6 +25,22 @@ The audio engine is a **graph**. Right now it has two nodes, the whole synth and
 To add an effect later: write a node with an `input` and an `output`, `graph.add(it)`, then
 `graph.connect(synth, effect); graph.connect(effect, graph.output)`.
 
+## The page is a picture of the graph
+`index.html` draws each node as its own shape with its controls inside it:
+
+    [ Input: piano / camera ] - - notes - - >  ( Synth )  ---audio--->  [ Gain (C++) ]  ---audio--->  [ Output + scope ]
+
+- The **Synth** is a circle holding the oscillator, filter, filter envelope and amplitude envelope controls.
+- The **Gain (C++)** node holds its knob and a status line. The **Output** node holds the oscilloscope.
+- The **Input** (piano, or the camera view in Camera mode) isn't an audio node: it sends notes to the synth,
+  so it is drawn with a dashed "notes" edge.
+- `js/ui/graph-view.js` draws the edges. The solid "audio" arrows come straight from `graph.edges()`, so if the
+  graph's connections change, the picture follows. The arrows flow while sound is playing.
+- On wide screens the nodes sit side by side; on narrower screens they stack, and on a phone the circle becomes a
+  rounded card so it fits.
+
+To show a new node: add its shape to `index.html`, then in `main.js` call `view.node(node, element)`.
+
 ## C++ nodes (WebAssembly)
 A node can run C++ code that processes the audio one sample at a time. The C++ is compiled to WebAssembly and runs
 in an AudioWorklet on the browser's audio thread.
@@ -66,7 +82,7 @@ js/
                     wasm/gain-wasm.js (generated)
   input/            ways to play: keyboard, and camera mode = pose-tracker (camera + body/hands),
                     gesture-map (anchor points -> wave + pitch), camera-mode (switch + wiring)
-  ui/               knob widget, oscilloscope
+  ui/               knob widget, oscilloscope, graph-view (draws the edges between the node shapes)
 cpp/                the C++ source and its build script (see above)
 build.js            optional: `node build.js` writes dist/webSynth.html, a single-file copy
 dist/               generated output (don't edit)

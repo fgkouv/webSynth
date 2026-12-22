@@ -13,36 +13,58 @@
     <div id="readout">Play a note</div>
   </header>
 
-  <div id="graphpath" aria-label="Audio graph"></div>
+  <!-- The audio graph, drawn as nodes and edges. The edges (the lines) are drawn by js/ui/graph-view.js from
+       the real connections in the graph. Each node's controls live inside its own shape. -->
+  <div id="graph">
+    <svg id="edges" aria-hidden="true"></svg>
 
-  <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
-
-  <div class="modebar">
-    <span class="switchrow">
-      <button id="cammode" class="switch" role="switch" aria-checked="false" aria-label="Camera mode"><span></span></button>
-      <label for="cammode">Camera mode: <b id="camstate">Off</b></label>
-    </span>
-    <span id="camnote"></span>
-  </div>
-
-  <div id="piano">
-    <div class="kbbar">
-      <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
-      <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+    <!-- Not an audio node: the way you play. It sends notes (or camera poses) to the synth. -->
+    <div id="node-input" class="gnode gnode-input">
+      <div class="gtitle">Input <span class="gsub">play the synth</span></div>
+      <div class="modebar">
+        <span class="switchrow">
+          <button id="cammode" class="switch" role="switch" aria-checked="false" aria-label="Camera mode"><span></span></button>
+          <label for="cammode">Camera mode: <b id="camstate">Off</b></label>
+        </span>
+        <span id="camnote"></span>
+      </div>
+      <div id="piano">
+        <div class="kbbar">
+          <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
+          <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+        </div>
+        <div id="kb" aria-label="Piano keyboard"></div>
+      </div>
+      <div id="cam" hidden>
+        <video id="camvideo" playsinline muted></video>
+        <canvas id="camover"></canvas>
+        <div id="camstatus"></div>
+      </div>
     </div>
-    <div id="kb" aria-label="Piano keyboard"></div>
-  </div>
-  <div id="cam" hidden>
-    <video id="camvideo" playsinline muted></video>
-    <canvas id="camover"></canvas>
-    <div id="camstatus"></div>
-  </div>
 
-  <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
-  <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
-  <section id="filter-env"><h2>Filter envelope</h2><div class="row"></div></section>
-  <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
-  <section id="cppgain"><h2>Next node in the graph: Gain, a C++ class running as WebAssembly</h2><div class="row"></div><p class="nodemsg"></p></section>
+    <!-- Audio node 1: the whole synth, as a circle -->
+    <div id="node-synth" class="gnode gnode-synth">
+      <div class="gtitle">Synth <span class="gsub" id="srcnote"></span></div>
+      <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
+      <div class="circrow">
+        <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
+        <section id="filter-env"><h2>Filter envelope</h2><div class="row"></div></section>
+      </div>
+      <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
+    </div>
+
+    <!-- Audio node 2: a C++ class running as WebAssembly -->
+    <div id="node-gain" class="gnode gnode-gain">
+      <div class="gtitle">Gain <span class="gsub">C++ / WebAssembly</span></div>
+      <section id="cppgain"><div class="row"></div><p class="nodemsg"></p></section>
+    </div>
+
+    <!-- The end of the graph: your speakers, with the oscilloscope showing what arrives -->
+    <div id="node-out" class="gnode gnode-out">
+      <div class="gtitle">Output <span class="gsub">to your speakers</span></div>
+      <canvas id="scope" width="480" height="110" aria-label="Oscilloscope"></canvas>
+    </div>
+  </div>
 
   <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
 </main>
@@ -69,6 +91,7 @@
 <script src="js/input/pose-tracker.js"></script>
 <script src="js/input/camera-mode.js"></script>
 <script src="js/ui/scope.js"></script>
+<script src="js/ui/graph-view.js"></script>
 <script src="js/main.js"></script>
 <script>
   // If the css/js files weren't found (for example the page was opened on its own, away from its folder), say so.

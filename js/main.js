@@ -3,6 +3,8 @@
 
         [ Synth ] ---> [ Gain (C++) ] ---> [ Output ] ---> speakers (and the oscilloscope)
 
+   index.html draws each node as its own shape with its controls inside; ui/graph-view.js draws the edges.
+
    The synth node has two input sources, chosen with its setSource():
    the wave generators (played with the piano keyboard) or the camera (Camera mode). */
 (function(){
@@ -17,18 +19,15 @@
   graph.connect(synth,gain);
   graph.connect(gain,graph.output);
 
-  // Show the graph's signal path in the header.
-  (function(){
-    var box=$("#graphpath");
-    box.appendChild(document.createTextNode("Audio graph"));
-    graph.describe().forEach(function(name,i){
-      if(i){var a=document.createElement("span");a.textContent="→";a.setAttribute("aria-hidden","true");box.appendChild(a)}
-      var p=document.createElement("span");p.className="pill";p.textContent=name;box.appendChild(p);
-    });
-    var src=document.createElement("span");src.className="srcnote";box.appendChild(src);
-    var show=function(s){src.textContent="Synth source: "+(s==="camera"?"Camera":"Wave generators")};
-    show(synth.source());synth.onSource(show);
-  })();
+  /* ---------- the picture of the graph: one shape per node, edges drawn from the graph's connections ---------- */
+  var view=WS.createGraphView({container:$("#graph"),svg:$("#edges"),graph:graph});
+  view.node(synth,$("#node-synth")).node(gain,$("#node-gain")).output($("#node-out"));
+  view.link($("#node-input"),$("#node-synth"),{label:"notes"});         // not audio: the input plays the synth
+  setInterval(function(){view.setActive(synth.active()>0)},120);       // edges flow while sound is playing
+
+  var srcNote=$("#srcnote");
+  function showSource(s){srcNote.textContent=s==="camera"?"Source: Camera":"Source: Wave generators"}
+  showSource(synth.source());synth.onSource(showSource);
 
   /* ---------- input mode 1: piano keyboard ---------- */
   var readout=$("#readout"),lastName="",lastFreq=0;

@@ -21,15 +21,12 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;
   min-height:100vh;display:flex;justify-content:center;padding:24px 14px}
-main{width:100%;max-width:760px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px}
+main{width:100%;max-width:1400px}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.01em}
 h2{font-size:14px;margin:0 0 12px;font-weight:600;color:var(--mute)}
-#graphpath{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-4px 0 14px;font-size:12.5px;color:var(--mute)}
-#graphpath .srcnote{margin-left:auto}
-#graphpath .pill{border:1px solid var(--line);border-radius:999px;padding:3px 12px;color:var(--ink);font-weight:600}
 #readout{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
-canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px;margin-bottom:16px}
+canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px}
 section{border-top:1px solid var(--line);padding:14px 0}
 .row{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end}
 
@@ -79,6 +76,55 @@ section{border-top:1px solid var(--line);padding:14px 0}
 .wave.locked{opacity:.4;pointer-events:none}
 
 p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute)}
+/* ---------- the graph view ---------- */
+#graph{position:relative;display:grid;gap:72px;justify-content:center;justify-items:center;align-items:center;
+  grid-template-columns:minmax(0,1fr);grid-template-areas:"input" "synth" "gain" "out";padding:8px 0 24px}
+#edges{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
+.gnode{position:relative;z-index:1;background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+.gnode section{border:0;padding:0}
+.gtitle{font-size:18px;font-weight:700;text-align:center;margin-bottom:10px}
+.gsub{display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin-top:2px}
+#node-input{grid-area:input}#node-synth{grid-area:synth}#node-gain{grid-area:gain}#node-out{grid-area:out}
+
+.gnode-input{width:min(100%,680px);border-radius:18px;padding:16px 18px 18px;border-style:dashed}
+.gnode-input .modebar{justify-content:center;margin-bottom:12px}
+
+.gnode-synth{width:680px;height:680px;max-width:100%;border:2px solid var(--accent);border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.gnode-synth .gtitle{margin-bottom:0}
+.gnode-synth section{text-align:center}
+.gnode-synth h2{margin:0 0 8px;font-size:12.5px}
+.gnode-synth .row{justify-content:center;gap:12px 14px}
+.gnode-synth #oscillator .row{align-items:center}
+.circrow{display:flex;gap:30px;justify-content:center;align-items:flex-start}
+
+.gnode-gain{width:260px;border-radius:18px;padding:16px 16px 18px}
+.gnode-gain .row{justify-content:center}
+.gnode-out{width:280px;border-radius:18px;padding:16px}
+#scope{margin:0}
+
+/* edges */
+.edge-line{fill:none;stroke:var(--accent);stroke-width:3}
+.edge-control .edge-line{stroke:var(--mute);stroke-width:2;stroke-dasharray:6 6}
+.edge-flow{fill:none;stroke:var(--bg);stroke-width:3;stroke-dasharray:6 10;display:none}
+#edges.live .edge-flow{display:block;animation:flow .9s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-16}}
+.arrow-audio{fill:var(--accent)}.arrow-control{fill:var(--mute)}
+.edge-label{font:600 11px "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+@media (prefers-reduced-motion:reduce){#edges.live .edge-flow{animation:none}}
+
+/* wide screens: the nodes sit side by side, the input above the synth */
+@media (min-width:1360px){
+  #graph{grid-template-columns:auto auto auto;grid-template-areas:"input . ." "synth gain out"}
+}
+/* narrow screens: the circle becomes a rounded card so it fits */
+@media (max-width:760px){
+  #graph{gap:56px}
+  .gnode-synth{width:100%;height:auto;border-radius:28px;padding:20px 12px}
+  .circrow{flex-direction:column;align-items:center;gap:14px}
+  .gnode-gain,.gnode-out{width:100%}
+}
+
 p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
 </style>
@@ -90,36 +136,58 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     <div id="readout">Play a note</div>
   </header>
 
-  <div id="graphpath" aria-label="Audio graph"></div>
+  <!-- The audio graph, drawn as nodes and edges. The edges (the lines) are drawn by js/ui/graph-view.js from
+       the real connections in the graph. Each node's controls live inside its own shape. -->
+  <div id="graph">
+    <svg id="edges" aria-hidden="true"></svg>
 
-  <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
-
-  <div class="modebar">
-    <span class="switchrow">
-      <button id="cammode" class="switch" role="switch" aria-checked="false" aria-label="Camera mode"><span></span></button>
-      <label for="cammode">Camera mode: <b id="camstate">Off</b></label>
-    </span>
-    <span id="camnote"></span>
-  </div>
-
-  <div id="piano">
-    <div class="kbbar">
-      <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
-      <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+    <!-- Not an audio node: the way you play. It sends notes (or camera poses) to the synth. -->
+    <div id="node-input" class="gnode gnode-input">
+      <div class="gtitle">Input <span class="gsub">play the synth</span></div>
+      <div class="modebar">
+        <span class="switchrow">
+          <button id="cammode" class="switch" role="switch" aria-checked="false" aria-label="Camera mode"><span></span></button>
+          <label for="cammode">Camera mode: <b id="camstate">Off</b></label>
+        </span>
+        <span id="camnote"></span>
+      </div>
+      <div id="piano">
+        <div class="kbbar">
+          <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
+          <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
+        </div>
+        <div id="kb" aria-label="Piano keyboard"></div>
+      </div>
+      <div id="cam" hidden>
+        <video id="camvideo" playsinline muted></video>
+        <canvas id="camover"></canvas>
+        <div id="camstatus"></div>
+      </div>
     </div>
-    <div id="kb" aria-label="Piano keyboard"></div>
-  </div>
-  <div id="cam" hidden>
-    <video id="camvideo" playsinline muted></video>
-    <canvas id="camover"></canvas>
-    <div id="camstatus"></div>
-  </div>
 
-  <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
-  <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
-  <section id="filter-env"><h2>Filter envelope</h2><div class="row"></div></section>
-  <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
-  <section id="cppgain"><h2>Next node in the graph: Gain, a C++ class running as WebAssembly</h2><div class="row"></div><p class="nodemsg"></p></section>
+    <!-- Audio node 1: the whole synth, as a circle -->
+    <div id="node-synth" class="gnode gnode-synth">
+      <div class="gtitle">Synth <span class="gsub" id="srcnote"></span></div>
+      <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
+      <div class="circrow">
+        <section id="filter"><h2>Filter: 24 dB lowpass</h2><div class="row"></div></section>
+        <section id="filter-env"><h2>Filter envelope</h2><div class="row"></div></section>
+      </div>
+      <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
+    </div>
+
+    <!-- Audio node 2: a C++ class running as WebAssembly -->
+    <div id="node-gain" class="gnode gnode-gain">
+      <div class="gtitle">Gain <span class="gsub">C++ / WebAssembly</span></div>
+      <section id="cppgain"><div class="row"></div><p class="nodemsg"></p></section>
+    </div>
+
+    <!-- The end of the graph: your speakers, with the oscilloscope showing what arrives -->
+    <div id="node-out" class="gnode gnode-out">
+      <div class="gtitle">Output <span class="gsub">to your speakers</span></div>
+      <canvas id="scope" width="480" height="110" aria-label="Oscilloscope"></canvas>
+    </div>
+  </div>
 
   <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
 </main>
@@ -1395,10 +1463,103 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
 </script>
 <script>
+/* Draws the edges between the nodes' shapes. The nodes themselves are plain elements in index.html
+   (each holds its own controls); this file only draws the connections, taken from the real graph:
+   for every connection in graph.edges() it draws an arrow from the source node's shape to the target's.
+   It also draws extra "control" links that aren't audio (the input sending notes to the synth).
+
+     var view=WS.createGraphView({container, svg, graph});
+     view.node(synthNode, element);   view.output(element);
+     view.link(fromElement, toElement, {label:"notes"});
+     view.setActive(true)             animates the audio edges while sound is playing
+*/
+(function(WS){
+  var NS="http://www.w3.org/2000/svg";
+
+  WS.createGraphView=function(o){
+    var box=o.container,svg=o.svg,graph=o.graph,els=new Map(),outEl=null,links=[],pending=false;
+
+    function el(n){return n===graph.output?outEl:els.get(n)}
+    function rect(e){
+      var r=e.getBoundingClientRect(),b=box.getBoundingClientRect();
+      return{left:r.left-b.left,right:r.right-b.left,top:r.top-b.top,bottom:r.bottom-b.top};
+    }
+    function make(tag,attrs){
+      var e=document.createElementNS(NS,tag);
+      for(var k in attrs)e.setAttribute(k,attrs[k]);
+      return e;
+    }
+
+    function edge(from,to,kind,label){
+      var a=rect(from),b=rect(to),x1,y1,x2,y2,c1x,c1y,c2x,c2y,horizontal=b.left>=a.right-4;
+      if(horizontal){                                     // to the right: right side -> left side
+        x1=a.right;y1=(a.top+a.bottom)/2;x2=b.left;y2=(b.top+b.bottom)/2;
+        var dx=Math.max(30,(x2-x1)/2);c1x=x1+dx;c1y=y1;c2x=x2-dx;c2y=y2;
+      }else{                                              // below: bottom -> top
+        x1=(a.left+a.right)/2;y1=a.bottom;x2=(b.left+b.right)/2;y2=b.top;
+        var dy=Math.max(30,(y2-y1)/2);c1x=x1;c1y=y1+dy;c2x=x2;c2y=y2-dy;
+      }
+      var d="M"+x1+","+y1+" C"+c1x+","+c1y+" "+c2x+","+c2y+" "+x2+","+y2;
+      var g=make("g",{"class":"edge edge-"+kind});
+      g.appendChild(make("path",{d:d,"class":"edge-line","marker-end":"url(#arrow-"+kind+")"}));
+      if(kind==="audio")g.appendChild(make("path",{d:d,"class":"edge-flow"}));
+      if(label){
+        var mx=(x1+3*c1x+3*c2x+x2)/8,my=(y1+3*c1y+3*c2y+y2)/8;
+        var t=make("text",{x:horizontal?mx:mx+12,y:horizontal?my-9:my+4,"text-anchor":horizontal?"middle":"start","class":"edge-label"});
+        t.textContent=label;g.appendChild(t);
+      }
+      svg.appendChild(g);
+    }
+
+    function draw(){
+      var b=box.getBoundingClientRect();
+      svg.setAttribute("width",b.width);svg.setAttribute("height",b.height);
+      svg.setAttribute("viewBox","0 0 "+b.width+" "+b.height);
+      while(svg.firstChild)svg.removeChild(svg.firstChild);
+      var defs=make("defs",{});
+      ["audio","control"].forEach(function(k){
+        var m=make("marker",{id:"arrow-"+k,viewBox:"0 0 10 10",refX:"10",refY:"5",markerUnits:"userSpaceOnUse",markerWidth:"13",markerHeight:"13",orient:"auto"});
+        m.appendChild(make("path",{d:"M0,0 L10,5 L0,10 z","class":"arrow arrow-"+k}));
+        defs.appendChild(m);
+      });
+      svg.appendChild(defs);
+      graph.edges().forEach(function(e){            // the audio connections, straight from the graph
+        var f=el(e.from),t=el(e.to);
+        if(f&&t)edge(f,t,"audio","audio");
+      });
+      links.forEach(function(l){edge(l.from,l.to,"control",l.label)});
+    }
+
+    // Redraw when anything moves or resizes. Batched to once per frame.
+    function schedule(){
+      if(pending)return;
+      pending=true;
+      requestAnimationFrame(function(){pending=false;draw()});
+    }
+    var ro=window.ResizeObserver?new ResizeObserver(schedule):null;
+    if(ro)ro.observe(box);
+    window.addEventListener("resize",schedule);
+    function track(e){if(ro)ro.observe(e)}
+
+    var view={
+      node:function(n,e){els.set(n,e);track(e);schedule();return view},
+      output:function(e){outEl=e;track(e);schedule();return view},
+      link:function(from,to,opts){links.push({from:from,to:to,label:opts&&opts.label});track(from);track(to);schedule();return view},
+      setActive:function(on){svg.classList.toggle("live",!!on)},
+      draw:schedule
+    };
+    return view;
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
 /* The page as a graph of audio nodes.
    The graph has two nodes: the whole synth, then a gain stage whose core is a C++ class (WebAssembly):
 
         [ Synth ] ---> [ Gain (C++) ] ---> [ Output ] ---> speakers (and the oscilloscope)
+
+   index.html draws each node as its own shape with its controls inside; ui/graph-view.js draws the edges.
 
    The synth node has two input sources, chosen with its setSource():
    the wave generators (played with the piano keyboard) or the camera (Camera mode). */
@@ -1414,18 +1575,15 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   graph.connect(synth,gain);
   graph.connect(gain,graph.output);
 
-  // Show the graph's signal path in the header.
-  (function(){
-    var box=$("#graphpath");
-    box.appendChild(document.createTextNode("Audio graph"));
-    graph.describe().forEach(function(name,i){
-      if(i){var a=document.createElement("span");a.textContent="→";a.setAttribute("aria-hidden","true");box.appendChild(a)}
-      var p=document.createElement("span");p.className="pill";p.textContent=name;box.appendChild(p);
-    });
-    var src=document.createElement("span");src.className="srcnote";box.appendChild(src);
-    var show=function(s){src.textContent="Synth source: "+(s==="camera"?"Camera":"Wave generators")};
-    show(synth.source());synth.onSource(show);
-  })();
+  /* ---------- the picture of the graph: one shape per node, edges drawn from the graph's connections ---------- */
+  var view=WS.createGraphView({container:$("#graph"),svg:$("#edges"),graph:graph});
+  view.node(synth,$("#node-synth")).node(gain,$("#node-gain")).output($("#node-out"));
+  view.link($("#node-input"),$("#node-synth"),{label:"notes"});         // not audio: the input plays the synth
+  setInterval(function(){view.setActive(synth.active()>0)},120);       // edges flow while sound is playing
+
+  var srcNote=$("#srcnote");
+  function showSource(s){srcNote.textContent=s==="camera"?"Source: Camera":"Source: Wave generators"}
+  showSource(synth.source());synth.onSource(showSource);
 
   /* ---------- input mode 1: piano keyboard ---------- */
   var readout=$("#readout"),lastName="",lastFreq=0;

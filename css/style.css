@@ -14,15 +14,12 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;
   min-height:100vh;display:flex;justify-content:center;padding:24px 14px}
-main{width:100%;max-width:760px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px}
+main{width:100%;max-width:1400px}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.01em}
 h2{font-size:14px;margin:0 0 12px;font-weight:600;color:var(--mute)}
-#graphpath{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-4px 0 14px;font-size:12.5px;color:var(--mute)}
-#graphpath .srcnote{margin-left:auto}
-#graphpath .pill{border:1px solid var(--line);border-radius:999px;padding:3px 12px;color:var(--ink);font-weight:600}
 #readout{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
-canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px;margin-bottom:16px}
+canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px}
 section{border-top:1px solid var(--line);padding:14px 0}
 .row{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end}
 
@@ -72,4 +69,53 @@ section{border-top:1px solid var(--line);padding:14px 0}
 .wave.locked{opacity:.4;pointer-events:none}
 
 p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute)}
+/* ---------- the graph view ---------- */
+#graph{position:relative;display:grid;gap:72px;justify-content:center;justify-items:center;align-items:center;
+  grid-template-columns:minmax(0,1fr);grid-template-areas:"input" "synth" "gain" "out";padding:8px 0 24px}
+#edges{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
+.gnode{position:relative;z-index:1;background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+.gnode section{border:0;padding:0}
+.gtitle{font-size:18px;font-weight:700;text-align:center;margin-bottom:10px}
+.gsub{display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin-top:2px}
+#node-input{grid-area:input}#node-synth{grid-area:synth}#node-gain{grid-area:gain}#node-out{grid-area:out}
+
+.gnode-input{width:min(100%,680px);border-radius:18px;padding:16px 18px 18px;border-style:dashed}
+.gnode-input .modebar{justify-content:center;margin-bottom:12px}
+
+.gnode-synth{width:680px;height:680px;max-width:100%;border:2px solid var(--accent);border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.gnode-synth .gtitle{margin-bottom:0}
+.gnode-synth section{text-align:center}
+.gnode-synth h2{margin:0 0 8px;font-size:12.5px}
+.gnode-synth .row{justify-content:center;gap:12px 14px}
+.gnode-synth #oscillator .row{align-items:center}
+.circrow{display:flex;gap:30px;justify-content:center;align-items:flex-start}
+
+.gnode-gain{width:260px;border-radius:18px;padding:16px 16px 18px}
+.gnode-gain .row{justify-content:center}
+.gnode-out{width:280px;border-radius:18px;padding:16px}
+#scope{margin:0}
+
+/* edges */
+.edge-line{fill:none;stroke:var(--accent);stroke-width:3}
+.edge-control .edge-line{stroke:var(--mute);stroke-width:2;stroke-dasharray:6 6}
+.edge-flow{fill:none;stroke:var(--bg);stroke-width:3;stroke-dasharray:6 10;display:none}
+#edges.live .edge-flow{display:block;animation:flow .9s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-16}}
+.arrow-audio{fill:var(--accent)}.arrow-control{fill:var(--mute)}
+.edge-label{font:600 11px "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+@media (prefers-reduced-motion:reduce){#edges.live .edge-flow{animation:none}}
+
+/* wide screens: the nodes sit side by side, the input above the synth */
+@media (min-width:1360px){
+  #graph{grid-template-columns:auto auto auto;grid-template-areas:"input . ." "synth gain out"}
+}
+/* narrow screens: the circle becomes a rounded card so it fits */
+@media (max-width:760px){
+  #graph{gap:56px}
+  .gnode-synth{width:100%;height:auto;border-radius:28px;padding:20px 12px}
+  .circrow{flex-direction:column;align-items:center;gap:14px}
+  .gnode-gain,.gnode-out{width:100%}
+}
+
 p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
