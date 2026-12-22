@@ -25,6 +25,9 @@ main{width:100%;max-width:760px;background:var(--panel);border:1px solid var(--l
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.01em}
 h2{font-size:14px;margin:0 0 12px;font-weight:600;color:var(--mute)}
+#graphpath{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-4px 0 14px;font-size:12.5px;color:var(--mute)}
+#graphpath .srcnote{margin-left:auto}
+#graphpath .pill{border:1px solid var(--line);border-radius:999px;padding:3px 12px;color:var(--ink);font-weight:600}
 #readout{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
 canvas{width:100%;height:110px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:4px;margin-bottom:16px}
 section{border-top:1px solid var(--line);padding:14px 0}
@@ -85,6 +88,8 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     <h1>webSynth</h1>
     <div id="readout">Play a note</div>
   </header>
+
+  <div id="graphpath" aria-label="Audio graph"></div>
 
   <canvas id="scope" width="720" height="110" aria-label="Oscilloscope"></canvas>
 
@@ -196,7 +201,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 (function(WS){
   WS.createOscillator=function(host){
     var p={wave:"sawtooth",level:0.5};
-    var parts=[];                                   // one entry per voice
+    var parts=[],levelListeners=[];                 // one entry per voice; others that follow the Volume knob
 
     var box=document.createElement("div");
     box.className="wave";box.setAttribute("role","radiogroup");box.setAttribute("aria-label","Waveform");
@@ -214,9 +219,12 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
     WS.Knob(host,{label:"Volume",min:0,max:1,value:p.level,fmt:WS.fmt.pct,onInput:function(v){
       p.level=v;parts.forEach(function(pt){pt.out.gain.setTargetAtTime(v*0.5,pt.ctx.currentTime,0.01)});
+      levelListeners.forEach(function(fn){fn(v)});
     }});
 
     return{
+      level:function(){return p.level},                  // the Volume knob, shared with the camera source
+      onLevel:function(fn){levelListeners.push(fn)},
       // While the arms control the wave shape (camera mode) the buttons are inactive.
       lockWave:function(on){
         box.classList.toggle("locked",on);
@@ -230,7 +238,6 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
         parts.push({ctx:ctx,osc:osc,out:out});
         return{
           output:out,
-          setWave:function(pw){if(pw)osc.setPeriodicWave(pw);else osc.type=p.wave},   // pw: custom PeriodicWave or null
           setFrequency:function(f,immediate){
             var t=ctx.currentTime;
             if(immediate){osc.frequency.cancelScheduledValues(t);osc.frequency.setValueAtTime(f,t)}
@@ -330,10 +337,11 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
 </script>
 <script>
-/* One voice: its own oscillator -> filter -> amplitude envelope, plus a filter envelope.
-   All voices read the same shared settings from the modules. */
+/* One voice: a source -> filter -> amplitude envelope, plus a filter envelope on the filter.
+   The source is whatever mods.osc.createVoice() makes: a wave generator for the keyboard voices,
+   or the camera source for the camera voice. All voices read the same shared filter and envelope settings. */
 (function(WS){
-  // mods: {osc, filter, fenv, aenv}. The voice's output is connected to `dest`.
+  // mods: {osc (source), filter, fenv, aenv}. The voice's output is connected to `dest`.
   WS.createVoice=function(ctx,mods,dest){
     var o=mods.osc.createVoice(ctx);
     var f=mods.filter.createVoice(ctx,o.output);
@@ -341,11 +349,10 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     var a=mods.aenv.createVoice(ctx,f.output);
     a.output.connect(dest);
 
-    var v={midi:null,freq:110,gate:false,age:0,releasedAt:0,custom:false};
-    v.setWave=function(pw){o.setWave(pw);v.custom=!!pw};            // custom wave (camera mode) or back to the knob's wave
+    var v={midi:null,freq:110,gate:false,age:0,releasedAt:0};
+    v.setWave=function(pw){if(o.setWave)o.setWave(pw)};                  // only the camera source has a custom wave
     v.setPitch=function(freq){v.freq=freq;o.setFrequency(freq,false)};   // smooth change, no retrigger
     v.noteOn=function(midi,freq){
-      if(v.custom)v.setWave(null);
       v.midi=midi;v.freq=freq;v.gate=true;
       o.setFrequency(freq,true);a.gateOn();fe.gateOn();
     };
@@ -384,16 +391,255 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
       noteOff:function(midi){voices.forEach(function(v){if(v.gate&&v.midi===midi)v.noteOff()})},
       allOff:function(){voices.forEach(function(v){if(v.gate)v.noteOff()})},
       active:function(){return voices.filter(function(v){return v.gate}).length},
-      // Camera mode drives voice 0 directly: start it, update pitch/wave while it plays, then release it.
-      gestureStart:function(freq,pw){var v=voices[0];v.age=++tick;lastFreq=freq;v.noteOn(-1,freq);v.setWave(pw)},
-      gestureUpdate:function(freq,pw){var v=voices[0];lastFreq=freq;v.setPitch(freq);v.setWave(pw)},
-      gestureStop:function(){var v=voices[0];if(v.gate)v.noteOff()},
       // Lowest sounding pitch (used by the scope), or the last note played if nothing is held.
       frequency:function(){
         var lo=0;voices.forEach(function(v){if(v.gate&&(!lo||v.freq<lo))lo=v.freq});
         return lo||lastFreq;
       }
     };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* The camera as a sound source. It replaces the wave generators while Camera mode is on.
+   The wave shape comes from your body (js/input/gesture-map.js) and is played here as a custom waveform.
+   Loudness is NOT taken from the camera: the level follows the same Volume knob as the wave generators.
+   Same shape as the oscillator module's createVoice(), so it plugs into a voice the same way. */
+(function(WS){
+  // volume: the oscillator module (used only for its Volume knob: level() and onLevel())
+  WS.createCameraSource=function(volume){
+    return{
+      createVoice:function(ctx){
+        var osc=ctx.createOscillator(),out=ctx.createGain();
+        out.gain.value=volume.level()*0.5;
+        volume.onLevel(function(v){out.gain.setTargetAtTime(v*0.5,ctx.currentTime,0.01)});
+        osc.connect(out);osc.start();
+        return{
+          output:out,
+          setWave:function(pw){if(pw)osc.setPeriodicWave(pw)},
+          setFrequency:function(f,immediate){
+            var t=ctx.currentTime;
+            if(immediate){osc.frequency.cancelScheduledValues(t);osc.frequency.setValueAtTime(f,t)}
+            else osc.frequency.setTargetAtTime(f,t,0.004);
+          }
+        };
+      }
+    };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* The audio-node contract. Every node in the graph looks like this:
+
+     id, type, name     identity
+     input              the Web Audio node that receives signal, or null for a source
+     output             the Web Audio node that emits signal
+     build(ctx)         create the Web Audio nodes (called once, when the graph starts); must set input/output
+     dispose()          let go of what build() made
+
+   A node can add its own control methods on top (the synth node has noteOn, noteOff, ...).
+   The graph only ever touches id, name, input, output, build and dispose. */
+(function(WS){
+  var nextId=1;
+  WS.createNode=function(type,impl){
+    var node={
+      id:type+"-"+(nextId++),type:type,name:type,
+      input:null,output:null,
+      build:function(ctx){},
+      dispose:function(){}
+    };
+    for(var k in impl)node[k]=impl[k];
+    return node;
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* The audio graph: owns the AudioContext, the nodes, and the connections between them.
+   Signal flows along the connections and ends at graph.output, which feeds the speakers
+   (through a master gain and the analyser that the oscilloscope reads).
+
+     var g=WS.createGraph();
+     var synth=g.add(WS.createSynthNode(...));
+     g.connect(synth,g.output);
+     g.start();                      // first user gesture: creates the context, builds and wires everything
+*/
+(function(WS){
+  WS.createGraph=function(){
+    var ctx=null,master=null,analyser=null,nodes=[],edges=[];
+    var out={id:"output",type:"output",name:"Output"};      // the end of the graph
+
+    function target(n){return n===out?master:n.input}
+    function wire(e){
+      var a=e.from.output,b=target(e.to);
+      if(a&&b)a.connect(b);
+    }
+    function unwire(e){
+      var a=e.from.output,b=target(e.to);
+      if(a&&b)try{a.disconnect(b)}catch(err){}
+    }
+
+    var g={
+      output:out,
+      ctx:function(){return ctx},
+      analyser:function(){return analyser},
+      nodes:function(){return nodes.slice()},
+      edges:function(){return edges.map(function(e){return{from:e.from,to:e.to}})},
+
+      add:function(node){
+        nodes.push(node);
+        if(ctx)node.build(ctx);                             // graph already running: build now
+        return node;
+      },
+      remove:function(node){
+        edges.filter(function(e){return e.from===node||e.to===node}).forEach(function(e){if(ctx)unwire(e)});
+        edges=edges.filter(function(e){return e.from!==node&&e.to!==node});
+        nodes=nodes.filter(function(n){return n!==node});
+        node.dispose();
+      },
+      connect:function(from,to){
+        var e={from:from,to:to};edges.push(e);
+        if(ctx)wire(e);
+        return g;
+      },
+      disconnect:function(from,to){
+        edges=edges.filter(function(e){
+          var hit=e.from===from&&e.to===to;
+          if(hit&&ctx)unwire(e);
+          return !hit;
+        });
+        return g;
+      },
+
+      // Creates the AudioContext (browsers need a user gesture first), builds every node and wires the edges.
+      // Safe to call again: it just makes sure audio is running.
+      start:function(){
+        if(!ctx){
+          ctx=new (window.AudioContext||window.webkitAudioContext)();
+          master=ctx.createGain();
+          analyser=ctx.createAnalyser();analyser.fftSize=16384;
+          master.connect(analyser);analyser.connect(ctx.destination);
+          nodes.forEach(function(n){n.build(ctx)});
+          edges.forEach(wire);
+        }
+        if(ctx.state==="suspended")ctx.resume();
+        return ctx;
+      },
+
+      // Node names following the connections from each source, e.g. ["Synth","Output"].
+      describe:function(){
+        var chain=[],cur=nodes.filter(function(n){return !edges.some(function(e){return e.to===n})})[0];
+        while(cur){
+          chain.push(cur.name);
+          var e=edges.filter(function(x){return x.from===cur})[0];
+          cur=e?e.to:null;
+          if(cur===out){chain.push(out.name);break}
+        }
+        return chain;
+      }
+    };
+    return g;
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
+/* The synth as ONE audio node. It has no input (it is a source); its output is the compressor.
+
+   Inside it there are two input sources, and exactly one is selected at a time:
+     "wave"    the wave generators: 8 voices played with note messages (the piano keyboard)
+     "camera"  the camera source: one voice whose wave shape and pitch come from your body
+   Both go through the same filter, envelopes and compressor. Selecting "camera" silences the wave
+   generators; selecting "wave" silences the camera.
+
+        wave voices (x8) --> [wave bus] --+
+                                          +--> compressor --> node output
+        camera voice (x1) -> [camera bus]-+
+
+   Control methods:
+     setSource(name) source() onSource(fn)            choose / read / watch the input source
+     noteOn(midi,freq) noteOff(midi) allOff()          wave generators (ignored while the camera is selected)
+     cameraPlay(freq,{real,imag}) cameraStop()         camera source (ignored while the wave generators are selected)
+     active() frequency() state()
+   hosts: {osc, filter, fenv, aenv}: the page containers where each section's knobs are built. */
+(function(WS){
+  WS.createSynthNode=function(hosts,opts){
+    var VOICES=(opts&&opts.voices)||8;
+    var voices=null,camVoice=null,camGate=false,ctx=null,waveBus=null,camBus=null,comp=null;
+    var source="wave",listeners=[];
+
+    // The settings and knobs live here, shared by every voice; each voice makes its own audio nodes from them.
+    var mods={
+      osc:WS.createOscillator(hosts.osc),
+      filter:WS.createFilter(hosts.filter),
+      fenv:WS.createFilterEnvelope(hosts.fenv),
+      aenv:WS.createAmplitudeEnvelope(hosts.aenv)
+    };
+    var camMods={osc:WS.createCameraSource(mods.osc),filter:mods.filter,fenv:mods.fenv,aenv:mods.aenv};
+
+    function applyBuses(){
+      if(!ctx)return;
+      var t=ctx.currentTime;
+      waveBus.gain.setTargetAtTime(source==="wave"?1:0,t,0.02);
+      camBus.gain.setTargetAtTime(source==="camera"?1:0,t,0.02);
+    }
+    function stopCamera(){if(camVoice&&camGate)camVoice.noteOff();camGate=false}
+
+    var node=WS.createNode("synth",{
+      name:"Synth",
+      build:function(c){
+        ctx=c;
+        comp=ctx.createDynamicsCompressor();                  // keeps chords from clipping
+        comp.threshold.value=-14;comp.knee.value=12;comp.ratio.value=6;comp.attack.value=0.003;comp.release.value=0.25;
+        waveBus=ctx.createGain();camBus=ctx.createGain();
+        waveBus.connect(comp);camBus.connect(comp);
+        voices=WS.createVoiceManager(ctx,mods,waveBus,VOICES);
+        camVoice=WS.createVoice(ctx,camMods,camBus);
+        waveBus.gain.value=source==="wave"?1:0;camBus.gain.value=source==="camera"?1:0;
+        node.input=null;node.output=comp;
+      },
+      dispose:function(){
+        if(voices)voices.allOff();
+        stopCamera();
+        if(comp)comp.disconnect();
+        voices=camVoice=null;node.output=null;
+      },
+
+      // ---- input source ----
+      source:function(){return source},
+      onSource:function(fn){listeners.push(fn)},
+      setSource:function(name){
+        if(name!=="wave"&&name!=="camera")throw new Error("Unknown source: "+name);
+        if(name===source)return;
+        source=name;
+        if(name==="camera"){if(voices)voices.allOff()}         // release any held notes
+        else stopCamera();
+        mods.osc.lockWave(name==="camera");                    // the wave buttons don't apply to the camera
+        applyBuses();
+        listeners.forEach(function(fn){fn(name)});
+      },
+
+      // ---- wave generators ----
+      noteOn:function(midi,freq){if(voices&&source==="wave")voices.noteOn(midi,freq)},
+      noteOff:function(midi){if(voices)voices.noteOff(midi)},
+      allOff:function(){if(voices)voices.allOff()},
+
+      // ---- camera source: the first call starts the note, later calls bend its pitch and reshape its wave ----
+      cameraPlay:function(freq,wave){
+        if(!camVoice||source!=="camera")return;
+        var pw=ctx.createPeriodicWave(wave.real,wave.imag);
+        if(!camGate){camGate=true;camVoice.setWave(pw);camVoice.noteOn(-1,freq)}
+        else{camVoice.setPitch(freq);camVoice.setWave(pw)}
+      },
+      cameraStop:stopCamera,
+
+      active:function(){return (voices?voices.active():0)+(camGate?1:0)},
+      frequency:function(){return camGate?camVoice.freq:(voices?voices.frequency():110)},
+      state:function(){return{source:source,waveBus:waveBus?waveBus.gain.value:null,cameraBus:camBus?camBus.gain.value:null,cameraPlaying:camGate}}
+    });
+    return node;
   };
 })(window.WS=window.WS||{});
 
@@ -583,31 +829,53 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   var SMOOTH_BODY=0.5,SMOOTH_FINGERS=0.2;
   function isFinger(id){return /^h[LR]\d+$/.test(id)}
 
-  function loadModels(){
-    if(!loading){
-      loading=(async function(){
+  var base=null,posePromise=null,handPromise=null,handState="loading";   // handState: loading | ok | off
+
+  function withTimeout(p,ms,what){
+    return Promise.race([p,new Promise(function(_,rej){setTimeout(function(){rej(new Error(what+" timed out"))},ms)})]);
+  }
+  function tasks(){                                    // the MediaPipe library and its wasm files, loaded once
+    if(!base){
+      base=(async function(){
         var mod=await import(BASE+"/vision_bundle.mjs");
-        var files=await mod.FilesetResolver.forVisionTasks(BASE+"/wasm");
-        async function make(Task,model,extra){
-          var opts=function(d){return Object.assign({baseOptions:{modelAssetPath:model,delegate:d},runningMode:"VIDEO"},extra)};
-          try{return await Task.createFromOptions(files,opts("GPU"))}
-          catch(e){return await Task.createFromOptions(files,opts("CPU"))}
-        }
-        var pose=await make(mod.PoseLandmarker,POSE_MODEL,{numPoses:1,minPoseDetectionConfidence:0.5,minPosePresenceConfidence:0.5,minTrackingConfidence:0.5});
-        var hand=null;
-        try{hand=await make(mod.HandLandmarker,HAND_MODEL,{numHands:2,minHandDetectionConfidence:0.5,minHandPresenceConfidence:0.5,minTrackingConfidence:0.5})}
-        catch(e){console.warn("The hand model didn’t load, so fingers won’t be tracked.",e)}
-        return{pose:pose,hand:hand};
+        return{mod:mod,files:await mod.FilesetResolver.forVisionTasks(BASE+"/wasm")};
       })();
-      loading.catch(function(){loading=null});     // allow a retry after a failure
+      base.catch(function(){base=null});
     }
-    return loading;
+    return base;
+  }
+  async function make(name,model,extra){
+    var t=await tasks();
+    var opts=function(d){return Object.assign({baseOptions:{modelAssetPath:model,delegate:d},runningMode:"VIDEO"},extra)};
+    try{return await t.mod[name].createFromOptions(t.files,opts("GPU"))}
+    catch(e){return await t.mod[name].createFromOptions(t.files,opts("CPU"))}
+  }
+  function loadPose(){
+    if(!posePromise){
+      posePromise=make("PoseLandmarker",POSE_MODEL,{numPoses:1,minPoseDetectionConfidence:0.5,minPosePresenceConfidence:0.5,minTrackingConfidence:0.5});
+      posePromise.catch(function(){posePromise=null});     // allow a retry after a failure
+    }
+    return posePromise;
+  }
+  // The hand model loads in the background, with a time limit. If it is slow or fails, the arms, face and
+  // neck keep working; only the fingers are missing.
+  function loadHand(){
+    if(!handPromise){
+      handPromise=withTimeout(make("HandLandmarker",HAND_MODEL,{numHands:2,minHandDetectionConfidence:0.5,minHandPresenceConfidence:0.5,minTrackingConfidence:0.5}),30000,"Hand model")
+        .then(function(h){handState="ok";return h},
+              function(e){console.warn("Finger tracking unavailable:",e);handState="off";return null});
+    }
+    return handPromise;
   }
 
   // o: {video, canvas, status (element), onPose(anchors|null)}
   WS.createPoseTracker=function(o){
-    var stream=null,raf=0,model=null,session=0,active=false,lastT=-1,cur=null,prev=null,lastMsg=null;
+    var stream=null,raf=0,model=null,handBroken=false,session=0,active=false,lastT=-1,cur=null,prev=null,lastMsg=null;
 
+    function handNote(){
+      return handState==="loading"?"Finger tracking is still loading…":
+             handState==="off"?"Finger tracking isn’t available, so only your arms, face and neck are used.":"";
+    }
     function say(msg){if(msg!==lastMsg){lastMsg=msg;o.status.textContent=msg}}
 
     // The camera stream is kept after the first permission grant, so switching Camera mode off and on
@@ -722,11 +990,18 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
       if(!model||v.readyState<2)return;
       if(v.currentTime!==lastT){
         lastT=v.currentTime;
-        var now=performance.now(),res=model.pose.detectForVideo(v,now);
-        var hres=model.hand?model.hand.detectForVideo(v,now):null;
-        cur=anchorsFrom(res.landmarks&&res.landmarks[0],hres&&hres.landmarks);
+        try{
+          var now=performance.now(),res=model.pose.detectForVideo(v,now),hres=null;
+          if(model.hand){
+            try{hres=model.hand.detectForVideo(v,now)}
+            catch(e){console.warn("Finger tracking stopped:",e);model.hand=null;handBroken=true;handState="off"}   // keep going without fingers
+          }
+          cur=anchorsFrom(res.landmarks&&res.landmarks[0],hres&&hres.landmarks);
+        }catch(e){
+          console.error(e);say("Tracking error: "+(e&&e.message||e));return;                         // show it instead of failing silently
+        }
         if(!cur)prev=null;
-        say(cur?"":"Step back until your shoulders, elbows and both hands are in view.");
+        say(cur?handNote():"Step back until your shoulders, elbows and both hands are in view.");
         o.onPose(cur);
       }
       draw();
@@ -753,12 +1028,13 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
       if(my!==session){if(!active)enable(false);throw fail("cancelled")}
       enable(true);o.video.srcObject=stream;
       try{await o.video.play()}catch(e){}
-      say("Loading the pose and hand models… (needs internet, first time takes a few seconds)");
-      try{model=await loadModels()}
+      say("Loading the pose model… (needs internet, first time takes a few seconds)");
+      try{model={pose:await loadPose(),hand:null}}
       catch(e){
         var why2="Couldn’t load the pose model. Check your internet connection, then switch Camera mode off and on again. ["+(e&&e.message||e)+"]";
         say(why2);throw fail("model",why2);                // the camera keeps running so you can see what went wrong
       }
+      loadHand().then(function(h){if(model&&!handBroken)model.hand=h});   // fingers join in when ready
       if(my!==session){if(!active)enable(false);throw fail("cancelled")}
       say("");lastT=-1;cur=null;prev=null;tick();
     }
@@ -776,7 +1052,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 <script>
 /* Camera mode: the second input mode. Owns the Camera mode switch, swaps the piano for the camera view,
    and turns body poses into notes on voice 0 (pitch + wave shape only; loudness stays with the Volume knob).
-   deps: {audio:{ensure(), ctx(), voices()}, osc (oscillator module), keyboard} */
+   deps: {graph, synth (the synth node), keyboard} */
 (function(WS){
   WS.createCameraMode=function(d){
     var $=function(s){return document.querySelector(s)};
@@ -785,21 +1061,18 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     var gate=false,lost=0,logF=0;
 
     function stopGesture(){
-      var v=d.audio.voices();
-      if(gate&&v)v.gestureStop();
+      d.synth.cameraStop();
       gate=false;lost=0;
     }
 
     // Called for every camera frame with the arm anchors, or null when the arms aren't visible.
     function onPose(a){
-      var ctx=d.audio.ctx(),voices=d.audio.voices();
-      if(!ctx||!voices)return;
       if(!a){if(gate&&++lost>9)stopGesture();return}     // ~0.3 s of lost tracking releases the note
       lost=0;
       var l=Math.log(WS.gesture.pitch(a));
       logF=gate?logF+(l-logF)*0.4:l;                      // smooth the pitch
-      var f=Math.exp(logF),t=WS.gesture.wave(a),pw=ctx.createPeriodicWave(t.real,t.imag);
-      if(!gate){gate=true;voices.gestureStart(f,pw)}else voices.gestureUpdate(f,pw);
+      var f=Math.exp(logF);
+      gate=true;d.synth.cameraPlay(f,WS.gesture.wave(a));
       readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz, "+(a.pts.length+a.fingers.length)+" points";
     }
 
@@ -820,17 +1093,19 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
       camState.textContent=on?"On":"Off";
       pianoBox.hidden=on;                                 // the camera view replaces the piano, and vice versa
       camBox.hidden=!on;
-      d.osc.lockWave(on);
       if(on){
         camNote.textContent="Your arms shape the wave and set the pitch. Volume and envelopes work as usual.";
-        d.audio.ensure();                                 // this click is the user gesture audio needs
+        d.start();                                        // this click is the user gesture audio needs
+        d.synth.setSource("camera");                       // the camera replaces the wave generators
         d.keyboard.setEnabled(false);
         tracker.start().catch(function(e){
           if(e&&e.code==="cancelled")return;
           camNote.textContent="Camera mode is on, but tracking isn’t running. See the message on the video.";
         });
       }else{
-        tracker.stop();stopGesture();d.keyboard.setEnabled(true);
+        tracker.stop();stopGesture();
+        d.synth.setSource("wave");
+        d.keyboard.setEnabled(true);
         noteHeld();
       }
     }
@@ -889,64 +1164,65 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
 </script>
 <script>
-/* Wires the core together.
-   Each of the 8 voices is: oscillator -> filter -> amplitude envelope (+ filter envelope on the filter).
-   All voices mix into a compressor (so chords don't clip), then the scope and the speakers.
-   Two input modes feed the voices: the piano keyboard (below) and Camera mode (js/camera-mode.js). */
+/* The page as a graph of audio nodes.
+   Right now the graph has exactly one node, the whole synth:
+
+        [ Synth ] ---> [ Output ] ---> speakers (and the oscilloscope)
+
+   The synth node has two input sources, chosen with its setSource():
+   the wave generators (played with the piano keyboard) or the camera (Camera mode). */
 (function(){
-  var VOICES=8;
   var $=function(s){return document.querySelector(s)};
-  var ctx=null,analyser=null,voices=null,lastName="",lastFreq=0;
 
-  var mods={
-    osc:WS.createOscillator($("#oscillator .row")),
-    filter:WS.createFilter($("#filter .row")),
-    fenv:WS.createFilterEnvelope($("#filter-env .row")),
-    aenv:WS.createAmplitudeEnvelope($("#amp-env .row"))
-  };
-  var readout=$("#readout");
+  /* ---------- the graph ---------- */
+  var graph=WS.createGraph();
+  var synth=graph.add(WS.createSynthNode({
+    osc:$("#oscillator .row"),filter:$("#filter .row"),fenv:$("#filter-env .row"),aenv:$("#amp-env .row")
+  }));
+  graph.connect(synth,graph.output);
 
-  function build(){
-    ctx=new (window.AudioContext||window.webkitAudioContext)();
-    var comp=ctx.createDynamicsCompressor();
-    comp.threshold.value=-14;comp.knee.value=12;comp.ratio.value=6;comp.attack.value=0.003;comp.release.value=0.25;
-    analyser=ctx.createAnalyser();analyser.fftSize=16384;
-    comp.connect(analyser);analyser.connect(ctx.destination);
-    voices=WS.createVoiceManager(ctx,mods,comp,VOICES);
-  }
-  function ensureAudio(){            // browsers only allow audio after a user gesture
-    if(!ctx)build();
-    if(ctx.state==="suspended")ctx.resume();
-  }
-  function showReadout(){
-    if(!lastName)return;
-    var n=voices?voices.active():0;
-    readout.textContent=lastName+", "+(Math.round(lastFreq*10)/10)+" Hz"+(n>1?", "+n+" voices":"");
-  }
+  // Show the graph's signal path in the header.
+  (function(){
+    var box=$("#graphpath");
+    box.appendChild(document.createTextNode("Audio graph"));
+    graph.describe().forEach(function(name,i){
+      if(i){var a=document.createElement("span");a.textContent="→";a.setAttribute("aria-hidden","true");box.appendChild(a)}
+      var p=document.createElement("span");p.className="pill";p.textContent=name;box.appendChild(p);
+    });
+    var src=document.createElement("span");src.className="srcnote";box.appendChild(src);
+    var show=function(s){src.textContent="Synth source: "+(s==="camera"?"Camera":"Wave generators")};
+    show(synth.source());synth.onSource(show);
+  })();
 
   /* ---------- input mode 1: piano keyboard ---------- */
+  var readout=$("#readout"),lastName="",lastFreq=0;
+  function showReadout(){
+    if(!lastName)return;
+    var n=synth.active();
+    readout.textContent=lastName+", "+(Math.round(lastFreq*10)/10)+" Hz"+(n>1?", "+n+" voices":"");
+  }
   var kbd=WS.createKeyboard({
     keys:$("#kb"),octDown:$("#octdn"),octUp:$("#octup"),octLabel:$("#octlbl"),
     onNoteOn:function(n){
-      ensureAudio();
-      voices.noteOn(n.midi,n.freq);
+      graph.start();                                        // browsers only allow audio after a user gesture
+      synth.noteOn(n.midi,n.freq);
       lastName=n.name;lastFreq=n.freq;showReadout();
     },
-    onNoteOff:function(n){if(voices){voices.noteOff(n.midi);showReadout()}},
-    onAllOff:function(){if(voices){voices.allOff();showReadout()}}
+    onNoteOff:function(n){synth.noteOff(n.midi);showReadout()},
+    onAllOff:function(){synth.allOff();showReadout()}
   });
 
-  /* ---------- input mode 2: camera ---------- */
-  WS.createCameraMode({
-    audio:{ensure:ensureAudio,ctx:function(){return ctx},voices:function(){return voices}},
-    osc:mods.osc,keyboard:kbd
-  });
+  /* ---------- input mode 2: camera (js/input/camera-mode.js) ---------- */
+  WS.createCameraMode({start:graph.start,synth:synth,keyboard:kbd});
 
+  /* ---------- oscilloscope: reads the end of the graph ---------- */
   WS.createScope($("#scope"),{
-    analyser:function(){return analyser},
-    frequency:function(){return voices?voices.frequency():110},
-    sampleRate:function(){return ctx?ctx.sampleRate:44100}
+    analyser:function(){return graph.analyser()},
+    frequency:function(){return synth.frequency()},
+    sampleRate:function(){var c=graph.ctx();return c?c.sampleRate:44100}
   });
+
+  WS.app={graph:graph,synth:synth};                         // handy for poking at in the browser console
 })();
 
 </script>

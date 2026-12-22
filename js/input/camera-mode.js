@@ -9,20 +9,18 @@
     var gate=false,lost=0,logF=0;
 
     function stopGesture(){
-      if(gate)d.synth.gestureStop();
+      d.synth.cameraStop();
       gate=false;lost=0;
     }
 
     // Called for every camera frame with the arm anchors, or null when the arms aren't visible.
     function onPose(a){
-      var ctx=d.graph.ctx();
-      if(!ctx)return;
       if(!a){if(gate&&++lost>9)stopGesture();return}     // ~0.3 s of lost tracking releases the note
       lost=0;
       var l=Math.log(WS.gesture.pitch(a));
       logF=gate?logF+(l-logF)*0.4:l;                      // smooth the pitch
-      var f=Math.exp(logF),t=WS.gesture.wave(a),pw=ctx.createPeriodicWave(t.real,t.imag);
-      if(!gate){gate=true;d.synth.gestureStart(f,pw)}else d.synth.gestureUpdate(f,pw);
+      var f=Math.exp(logF);
+      gate=true;d.synth.cameraPlay(f,WS.gesture.wave(a));
       readout.textContent="Arms: "+WS.gesture.noteName(f)+", "+(Math.round(f*10)/10)+" Hz, "+(a.pts.length+a.fingers.length)+" points";
     }
 
@@ -43,17 +41,19 @@
       camState.textContent=on?"On":"Off";
       pianoBox.hidden=on;                                 // the camera view replaces the piano, and vice versa
       camBox.hidden=!on;
-      d.synth.lockWave(on);
       if(on){
         camNote.textContent="Your arms shape the wave and set the pitch. Volume and envelopes work as usual.";
-        d.graph.start();                                  // this click is the user gesture audio needs
+        d.start();                                        // this click is the user gesture audio needs
+        d.synth.setSource("camera");                       // the camera replaces the wave generators
         d.keyboard.setEnabled(false);
         tracker.start().catch(function(e){
           if(e&&e.code==="cancelled")return;
           camNote.textContent="Camera mode is on, but tracking isn’t running. See the message on the video.";
         });
       }else{
-        tracker.stop();stopGesture();d.keyboard.setEnabled(true);
+        tracker.stop();stopGesture();
+        d.synth.setSource("wave");
+        d.keyboard.setEnabled(true);
         noteHeld();
       }
     }

@@ -1,59 +1,60 @@
-/* Wires the core together.
-   Each of the 8 voices is: oscillator -> filter -> amplitude envelope (+ filter envelope on the filter).
-   All voices mix into a compressor (so chords don't clip), then the scope and the speakers.
-   Two input modes feed the voices: the piano keyboard (below) and Camera mode (js/camera-mode.js). */
+/* The page as a graph of audio nodes.
+   Right now the graph has exactly one node, the whole synth:
+
+        [ Synth ] ---> [ Output ] ---> speakers (and the oscilloscope)
+
+   The synth node has two input sources, chosen with its setSource():
+   the wave generators (played with the piano keyboard) or the camera (Camera mode). */
 (function(){
-  var VOICES=8;
   var $=function(s){return document.querySelector(s)};
-  var ctx=null,analyser=null,voices=null,lastName="",lastFreq=0;
 
-  var mods={
-    osc:WS.createOscillator($("#oscillator .row")),
-    filter:WS.createFilter($("#filter .row")),
-    fenv:WS.createFilterEnvelope($("#filter-env .row")),
-    aenv:WS.createAmplitudeEnvelope($("#amp-env .row"))
-  };
-  var readout=$("#readout");
+  /* ---------- the graph ---------- */
+  var graph=WS.createGraph();
+  var synth=graph.add(WS.createSynthNode({
+    osc:$("#oscillator .row"),filter:$("#filter .row"),fenv:$("#filter-env .row"),aenv:$("#amp-env .row")
+  }));
+  graph.connect(synth,graph.output);
 
-  function build(){
-    ctx=new (window.AudioContext||window.webkitAudioContext)();
-    var comp=ctx.createDynamicsCompressor();
-    comp.threshold.value=-14;comp.knee.value=12;comp.ratio.value=6;comp.attack.value=0.003;comp.release.value=0.25;
-    analyser=ctx.createAnalyser();analyser.fftSize=16384;
-    comp.connect(analyser);analyser.connect(ctx.destination);
-    voices=WS.createVoiceManager(ctx,mods,comp,VOICES);
-  }
-  function ensureAudio(){            // browsers only allow audio after a user gesture
-    if(!ctx)build();
-    if(ctx.state==="suspended")ctx.resume();
-  }
-  function showReadout(){
-    if(!lastName)return;
-    var n=voices?voices.active():0;
-    readout.textContent=lastName+", "+(Math.round(lastFreq*10)/10)+" Hz"+(n>1?", "+n+" voices":"");
-  }
+  // Show the graph's signal path in the header.
+  (function(){
+    var box=$("#graphpath");
+    box.appendChild(document.createTextNode("Audio graph"));
+    graph.describe().forEach(function(name,i){
+      if(i){var a=document.createElement("span");a.textContent="→";a.setAttribute("aria-hidden","true");box.appendChild(a)}
+      var p=document.createElement("span");p.className="pill";p.textContent=name;box.appendChild(p);
+    });
+    var src=document.createElement("span");src.className="srcnote";box.appendChild(src);
+    var show=function(s){src.textContent="Synth source: "+(s==="camera"?"Camera":"Wave generators")};
+    show(synth.source());synth.onSource(show);
+  })();
 
   /* ---------- input mode 1: piano keyboard ---------- */
+  var readout=$("#readout"),lastName="",lastFreq=0;
+  function showReadout(){
+    if(!lastName)return;
+    var n=synth.active();
+    readout.textContent=lastName+", "+(Math.round(lastFreq*10)/10)+" Hz"+(n>1?", "+n+" voices":"");
+  }
   var kbd=WS.createKeyboard({
     keys:$("#kb"),octDown:$("#octdn"),octUp:$("#octup"),octLabel:$("#octlbl"),
     onNoteOn:function(n){
-      ensureAudio();
-      voices.noteOn(n.midi,n.freq);
+      graph.start();                                        // browsers only allow audio after a user gesture
+      synth.noteOn(n.midi,n.freq);
       lastName=n.name;lastFreq=n.freq;showReadout();
     },
-    onNoteOff:function(n){if(voices){voices.noteOff(n.midi);showReadout()}},
-    onAllOff:function(){if(voices){voices.allOff();showReadout()}}
+    onNoteOff:function(n){synth.noteOff(n.midi);showReadout()},
+    onAllOff:function(){synth.allOff();showReadout()}
   });
 
-  /* ---------- input mode 2: camera ---------- */
-  WS.createCameraMode({
-    audio:{ensure:ensureAudio,ctx:function(){return ctx},voices:function(){return voices}},
-    osc:mods.osc,keyboard:kbd
-  });
+  /* ---------- input mode 2: camera (js/input/camera-mode.js) ---------- */
+  WS.createCameraMode({start:graph.start,synth:synth,keyboard:kbd});
 
+  /* ---------- oscilloscope: reads the end of the graph ---------- */
   WS.createScope($("#scope"),{
-    analyser:function(){return analyser},
-    frequency:function(){return voices?voices.frequency():110},
-    sampleRate:function(){return ctx?ctx.sampleRate:44100}
+    analyser:function(){return graph.analyser()},
+    frequency:function(){return synth.frequency()},
+    sampleRate:function(){var c=graph.ctx();return c?c.sampleRate:44100}
   });
+
+  WS.app={graph:graph,synth:synth};                         // handy for poking at in the browser console
 })();

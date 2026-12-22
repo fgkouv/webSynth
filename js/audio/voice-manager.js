@@ -23,10 +23,6 @@
       noteOff:function(midi){voices.forEach(function(v){if(v.gate&&v.midi===midi)v.noteOff()})},
       allOff:function(){voices.forEach(function(v){if(v.gate)v.noteOff()})},
       active:function(){return voices.filter(function(v){return v.gate}).length},
-      // Camera mode drives voice 0 directly: start it, update pitch/wave while it plays, then release it.
-      gestureStart:function(freq,pw){var v=voices[0];v.age=++tick;lastFreq=freq;v.noteOn(-1,freq);v.setWave(pw)},
-      gestureUpdate:function(freq,pw){var v=voices[0];lastFreq=freq;v.setPitch(freq);v.setWave(pw)},
-      gestureStop:function(){var v=voices[0];if(v.gate)v.noteOff()},
       // Lowest sounding pitch (used by the scope), or the last note played if nothing is held.
       frequency:function(){
         var lo=0;voices.forEach(function(v){if(v.gate&&(!lo||v.freq<lo))lo=v.freq});

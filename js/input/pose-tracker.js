@@ -19,31 +19,53 @@
   var SMOOTH_BODY=0.5,SMOOTH_FINGERS=0.2;
   function isFinger(id){return /^h[LR]\d+$/.test(id)}
 
-  function loadModels(){
-    if(!loading){
-      loading=(async function(){
+  var base=null,posePromise=null,handPromise=null,handState="loading";   // handState: loading | ok | off
+
+  function withTimeout(p,ms,what){
+    return Promise.race([p,new Promise(function(_,rej){setTimeout(function(){rej(new Error(what+" timed out"))},ms)})]);
+  }
+  function tasks(){                                    // the MediaPipe library and its wasm files, loaded once
+    if(!base){
+      base=(async function(){
         var mod=await import(BASE+"/vision_bundle.mjs");
-        var files=await mod.FilesetResolver.forVisionTasks(BASE+"/wasm");
-        async function make(Task,model,extra){
-          var opts=function(d){return Object.assign({baseOptions:{modelAssetPath:model,delegate:d},runningMode:"VIDEO"},extra)};
-          try{return await Task.createFromOptions(files,opts("GPU"))}
-          catch(e){return await Task.createFromOptions(files,opts("CPU"))}
-        }
-        var pose=await make(mod.PoseLandmarker,POSE_MODEL,{numPoses:1,minPoseDetectionConfidence:0.5,minPosePresenceConfidence:0.5,minTrackingConfidence:0.5});
-        var hand=null;
-        try{hand=await make(mod.HandLandmarker,HAND_MODEL,{numHands:2,minHandDetectionConfidence:0.5,minHandPresenceConfidence:0.5,minTrackingConfidence:0.5})}
-        catch(e){console.warn("The hand model didn’t load, so fingers won’t be tracked.",e)}
-        return{pose:pose,hand:hand};
+        return{mod:mod,files:await mod.FilesetResolver.forVisionTasks(BASE+"/wasm")};
       })();
-      loading.catch(function(){loading=null});     // allow a retry after a failure
+      base.catch(function(){base=null});
     }
-    return loading;
+    return base;
+  }
+  async function make(name,model,extra){
+    var t=await tasks();
+    var opts=function(d){return Object.assign({baseOptions:{modelAssetPath:model,delegate:d},runningMode:"VIDEO"},extra)};
+    try{return await t.mod[name].createFromOptions(t.files,opts("GPU"))}
+    catch(e){return await t.mod[name].createFromOptions(t.files,opts("CPU"))}
+  }
+  function loadPose(){
+    if(!posePromise){
+      posePromise=make("PoseLandmarker",POSE_MODEL,{numPoses:1,minPoseDetectionConfidence:0.5,minPosePresenceConfidence:0.5,minTrackingConfidence:0.5});
+      posePromise.catch(function(){posePromise=null});     // allow a retry after a failure
+    }
+    return posePromise;
+  }
+  // The hand model loads in the background, with a time limit. If it is slow or fails, the arms, face and
+  // neck keep working; only the fingers are missing.
+  function loadHand(){
+    if(!handPromise){
+      handPromise=withTimeout(make("HandLandmarker",HAND_MODEL,{numHands:2,minHandDetectionConfidence:0.5,minHandPresenceConfidence:0.5,minTrackingConfidence:0.5}),30000,"Hand model")
+        .then(function(h){handState="ok";return h},
+              function(e){console.warn("Finger tracking unavailable:",e);handState="off";return null});
+    }
+    return handPromise;
   }
 
   // o: {video, canvas, status (element), onPose(anchors|null)}
   WS.createPoseTracker=function(o){
-    var stream=null,raf=0,model=null,session=0,active=false,lastT=-1,cur=null,prev=null,lastMsg=null;
+    var stream=null,raf=0,model=null,handBroken=false,session=0,active=false,lastT=-1,cur=null,prev=null,lastMsg=null;
 
+    function handNote(){
+      return handState==="loading"?"Finger tracking is still loading…":
+             handState==="off"?"Finger tracking isn’t available, so only your arms, face and neck are used.":"";
+    }
     function say(msg){if(msg!==lastMsg){lastMsg=msg;o.status.textContent=msg}}
 
     // The camera stream is kept after the first permission grant, so switching Camera mode off and on
@@ -158,11 +180,18 @@
       if(!model||v.readyState<2)return;
       if(v.currentTime!==lastT){
         lastT=v.currentTime;
-        var now=performance.now(),res=model.pose.detectForVideo(v,now);
-        var hres=model.hand?model.hand.detectForVideo(v,now):null;
-        cur=anchorsFrom(res.landmarks&&res.landmarks[0],hres&&hres.landmarks);
+        try{
+          var now=performance.now(),res=model.pose.detectForVideo(v,now),hres=null;
+          if(model.hand){
+            try{hres=model.hand.detectForVideo(v,now)}
+            catch(e){console.warn("Finger tracking stopped:",e);model.hand=null;handBroken=true;handState="off"}   // keep going without fingers
+          }
+          cur=anchorsFrom(res.landmarks&&res.landmarks[0],hres&&hres.landmarks);
+        }catch(e){
+          console.error(e);say("Tracking error: "+(e&&e.message||e));return;                         // show it instead of failing silently
+        }
         if(!cur)prev=null;
-        say(cur?"":"Step back until your shoulders, elbows and both hands are in view.");
+        say(cur?handNote():"Step back until your shoulders, elbows and both hands are in view.");
         o.onPose(cur);
       }
       draw();
@@ -189,12 +218,13 @@
       if(my!==session){if(!active)enable(false);throw fail("cancelled")}
       enable(true);o.video.srcObject=stream;
       try{await o.video.play()}catch(e){}
-      say("Loading the pose and hand models… (needs internet, first time takes a few seconds)");
-      try{model=await loadModels()}
+      say("Loading the pose model… (needs internet, first time takes a few seconds)");
+      try{model={pose:await loadPose(),hand:null}}
       catch(e){
         var why2="Couldn’t load the pose model. Check your internet connection, then switch Camera mode off and on again. ["+(e&&e.message||e)+"]";
         say(why2);throw fail("model",why2);                // the camera keeps running so you can see what went wrong
       }
+      loadHand().then(function(h){if(model&&!handBroken)model.hand=h});   // fingers join in when ready
       if(my!==session){if(!active)enable(false);throw fail("cancelled")}
       say("");lastT=-1;cur=null;prev=null;tick();
     }

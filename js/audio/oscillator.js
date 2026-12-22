@@ -3,7 +3,7 @@
 (function(WS){
   WS.createOscillator=function(host){
     var p={wave:"sawtooth",level:0.5};
-    var parts=[];                                   // one entry per voice
+    var parts=[],levelListeners=[];                 // one entry per voice; others that follow the Volume knob
 
     var box=document.createElement("div");
     box.className="wave";box.setAttribute("role","radiogroup");box.setAttribute("aria-label","Waveform");
@@ -21,9 +21,12 @@
 
     WS.Knob(host,{label:"Volume",min:0,max:1,value:p.level,fmt:WS.fmt.pct,onInput:function(v){
       p.level=v;parts.forEach(function(pt){pt.out.gain.setTargetAtTime(v*0.5,pt.ctx.currentTime,0.01)});
+      levelListeners.forEach(function(fn){fn(v)});
     }});
 
     return{
+      level:function(){return p.level},                  // the Volume knob, shared with the camera source
+      onLevel:function(fn){levelListeners.push(fn)},
       // While the arms control the wave shape (camera mode) the buttons are inactive.
       lockWave:function(on){
         box.classList.toggle("locked",on);
@@ -37,7 +40,6 @@
         parts.push({ctx:ctx,osc:osc,out:out});
         return{
           output:out,
-          setWave:function(pw){if(pw)osc.setPeriodicWave(pw);else osc.type=p.wave},   // pw: custom PeriodicWave or null
           setFrequency:function(f,immediate){
             var t=ctx.currentTime;
             if(immediate){osc.frequency.cancelScheduledValues(t);osc.frequency.setValueAtTime(f,t)}
