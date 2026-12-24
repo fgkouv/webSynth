@@ -25,14 +25,20 @@
       return e;
     }
 
+    // Leaves the side of the source that faces the target and enters the side of the target that faces back,
+    // so the arrow stays sensible wherever the nodes have been moved to.
     function edge(from,to,kind,label){
-      var a=rect(from),b=rect(to),x1,y1,x2,y2,c1x,c1y,c2x,c2y,horizontal=b.left>=a.right-4;
-      if(horizontal){                                     // to the right: right side -> left side
-        x1=a.right;y1=(a.top+a.bottom)/2;x2=b.left;y2=(b.top+b.bottom)/2;
-        var dx=Math.max(30,(x2-x1)/2);c1x=x1+dx;c1y=y1;c2x=x2-dx;c2y=y2;
-      }else{                                              // below: bottom -> top
-        x1=(a.left+a.right)/2;y1=a.bottom;x2=(b.left+b.right)/2;y2=b.top;
-        var dy=Math.max(30,(y2-y1)/2);c1x=x1;c1y=y1+dy;c2x=x2;c2y=y2-dy;
+      var a=rect(from),b=rect(to),x1,y1,x2,y2,c1x,c1y,c2x,c2y;
+      var ax=(a.left+a.right)/2,ay=(a.top+a.bottom)/2,bx=(b.left+b.right)/2,by=(b.top+b.bottom)/2;
+      var horizontal=Math.abs(bx-ax)>=Math.abs(by-ay);
+      if(horizontal){
+        var sx=bx>=ax?1:-1;
+        x1=sx>0?a.right:a.left;y1=ay;x2=sx>0?b.left:b.right;y2=by;
+        var dx=Math.max(30,Math.abs(x2-x1)/2);c1x=x1+sx*dx;c1y=y1;c2x=x2-sx*dx;c2y=y2;
+      }else{
+        var sy=by>=ay?1:-1;
+        x1=ax;y1=sy>0?a.bottom:a.top;x2=bx;y2=sy>0?b.top:b.bottom;
+        var dy=Math.max(30,Math.abs(y2-y1)/2);c1x=x1;c1y=y1+sy*dy;c2x=x2;c2y=y2-sy*dy;
       }
       var d="M"+x1+","+y1+" C"+c1x+","+c1y+" "+c2x+","+c2y+" "+x2+","+y2;
       var g=make("g",{"class":"edge edge-"+kind});

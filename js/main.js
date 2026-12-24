@@ -25,6 +25,12 @@
   view.link($("#node-input"),$("#node-synth"),{label:"notes"});         // not audio: the input plays the synth
   setInterval(function(){view.setActive(synth.active()>0)},120);       // edges flow while sound is playing
 
+  // Move / resize handles on every node's border; the edges follow wherever the nodes go.
+  var layout=WS.createNodeLayout({container:$("#graph"),onChange:view.draw,nodes:[
+    {el:$("#node-input"),name:"Input"},{el:$("#node-synth"),name:"Synth"},
+    {el:$("#node-gain"),name:"Gain"},{el:$("#node-out"),name:"Output"}]});
+  $("#resetlayout").onclick=layout.reset;
+
   var srcNote=$("#srcnote");
   function showSource(s){srcNote.textContent=s==="camera"?"Source: Camera":"Source: Wave generators"}
   showSource(synth.source());synth.onSource(showSource);

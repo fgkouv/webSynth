@@ -10,7 +10,7 @@
 <main>
   <header>
     <h1>webSynth</h1>
-    <div id="readout">Play a note</div>
+    <div class="hright"><div id="readout">Play a note</div><button id="resetlayout" class="tbtn" type="button">Reset layout</button></div>
   </header>
 
   <!-- The audio graph, drawn as nodes and edges. The edges (the lines) are drawn by js/ui/graph-view.js from
@@ -43,7 +43,7 @@
     </div>
 
     <!-- Audio node 1: the whole synth, as a circle -->
-    <div id="node-synth" class="gnode gnode-synth">
+    <div id="node-synth" class="gnode gnode-synth gnode-audio">
       <div class="gtitle">Synth <span class="gsub" id="srcnote"></span></div>
       <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
       <div class="circrow">
@@ -54,7 +54,7 @@
     </div>
 
     <!-- Audio node 2: a C++ class running as WebAssembly -->
-    <div id="node-gain" class="gnode gnode-gain">
+    <div id="node-gain" class="gnode gnode-gain gnode-audio">
       <div class="gtitle">Gain <span class="gsub">C++ / WebAssembly</span></div>
       <section id="cppgain"><div class="row"></div><p class="nodemsg"></p></section>
     </div>
@@ -66,7 +66,7 @@
     </div>
   </div>
 
-  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
+  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts. Move a node with the handle on top of its border, and resize it with the handle on its lower-right edge (both work with the arrow keys too).</p>
 </main>
 
 <!-- Classic scripts (no modules), so this works when opened straight from disk. Order matters. -->
@@ -92,6 +92,7 @@
 <script src="js/input/camera-mode.js"></script>
 <script src="js/ui/scope.js"></script>
 <script src="js/ui/graph-view.js"></script>
+<script src="js/ui/node-layout.js"></script>
 <script src="js/main.js"></script>
 <script>
   // If the css/js files weren't found (for example the page was opened on its own, away from its folder), say so.

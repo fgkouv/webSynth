@@ -30,6 +30,8 @@ To add an effect later: write a node with an `input` and an `output`, `graph.add
 
     [ Input: piano / camera ] - - notes - - >  ( Synth )  ---audio--->  [ Gain (C++) ]  ---audio--->  [ Output + scope ]
 
+- Nodes with the accent-coloured outline (Synth and Gain) are the audio nodes in the graph; the Input (dashed) and
+  the Output (plain) are not.
 - The **Synth** is a circle holding the oscillator, filter, filter envelope and amplitude envelope controls.
 - The **Gain (C++)** node holds its knob and a status line. The **Output** node holds the oscilloscope.
 - The **Input** (piano, or the camera view in Camera mode) isn't an audio node: it sends notes to the synth,
@@ -39,7 +41,18 @@ To add an effect later: write a node with an `input` and an `output`, `graph.add
 - On wide screens the nodes sit side by side; on narrower screens they stack, and on a phone the circle becomes a
   rounded card so it fits.
 
-To show a new node: add its shape to `index.html`, then in `main.js` call `view.node(node, element)`.
+**Arranging the nodes.** Every node has two handles on its border (`js/ui/node-layout.js`):
+- the move handle (top of the border): drag to move the node, or focus it and use the arrow keys (8 px, Shift for 32 px);
+- the resize handle (lower-right edge; on the circle, its rim): drag to scale the node, or use the arrow keys (5% a press).
+Resizing scales the whole node, controls included, from 40% to 160%, so the circle stays round and the controls stay
+inside it. Nodes stay inside the page sideways and can't go above the top; the page grows to hold nodes moved below.
+Pressing on a node brings it to the front. The edges follow the nodes wherever they go. The arrangement is saved in
+the browser (separately for wide, medium and phone widths), and **Reset layout** in the header puts everything back.
+
+The yellow outline marks the audio nodes (Synth and Gain). New audio nodes should add the `gnode-audio` class.
+
+To show a new node: add its shape to `index.html`, then in `main.js` call `view.node(node, element)` and add it to the
+`createNodeLayout` list.
 
 ## C++ nodes (WebAssembly)
 A node can run C++ code that processes the audio one sample at a time. The C++ is compiled to WebAssembly and runs

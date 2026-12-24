@@ -9,14 +9,14 @@
   box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
   color-scheme:light dark;
   --bg:#c9cfd1;--panel:#e3e7e8;--ink:#1d2327;--mute:#5a666b;--line:#9aa5a9;
-  --knob:#2a3136;--knob-ink:#e3e7e8;--accent:#b4680f;--scope:#f6f1e4;--trace:#b4680f;
+  --knob:#2a3136;--knob-ink:#e3e7e8;--accent:#b4680f;--audio:#e0a800;--scope:#f6f1e4;--trace:#b4680f;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#14181a;--panel:#22282c;--ink:#e6e2d6;--mute:#8e9a9f;--line:#3b454a;
-  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--scope:#0f1315;--trace:#f0b429;}}
+  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--audio:#f0b429;--scope:#0f1315;--trace:#f0b429;}}
 :root[data-theme="dark"]{
   --bg:#14181a;--panel:#22282c;--ink:#e6e2d6;--mute:#8e9a9f;--line:#3b454a;
-  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--scope:#0f1315;--trace:#f0b429;}
+  --knob:#e6e2d6;--knob-ink:#22282c;--accent:#f0b429;--audio:#f0b429;--scope:#0f1315;--trace:#f0b429;}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;
@@ -65,9 +65,11 @@ section{border-top:1px solid var(--line);padding:14px 0}
 .switch[aria-checked="true"]{background:var(--accent);border-color:var(--accent)}
 .switch[aria-checked="true"] span{transform:translateX(30px);background:var(--panel)}
 .switch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#camnote{font-size:12.5px;color:var(--mute)}
+#camnote{font-size:12.5px;color:var(--mute);flex-basis:100%;text-align:center;min-height:1.4em}
 .linkbtn{font:inherit;background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer}
-#cam{position:relative;height:300px;margin-bottom:16px;background:#0f1315;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+#piano{height:300px;display:flex;flex-direction:column}
+#piano #kb{flex:1;height:auto;margin-bottom:0}
+#cam{position:relative;height:300px;margin-bottom:0;background:#0f1315;border:1px solid var(--line);border-radius:4px;overflow:hidden}
 #cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%}
 #cam video{object-fit:contain;transform:scaleX(-1)}
 #cam canvas{height:100%;margin:0;border:0;border-radius:0;background:transparent}
@@ -75,9 +77,9 @@ section{border-top:1px solid var(--line);padding:14px 0}
 #camstatus:empty{display:none}
 .wave.locked{opacity:.4;pointer-events:none}
 
-p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute)}
+p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute);min-height:3.9em}
 /* ---------- the graph view ---------- */
-#graph{position:relative;display:grid;gap:72px;justify-content:center;justify-items:center;align-items:center;
+#graph{position:relative;display:grid;align-content:start;gap:72px;justify-content:center;justify-items:center;align-items:center;
   grid-template-columns:minmax(0,1fr);grid-template-areas:"input" "synth" "gain" "out";padding:8px 0 24px}
 #edges{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
 .gnode{position:relative;z-index:1;background:var(--panel);border:1px solid var(--line);color:var(--ink)}
@@ -89,7 +91,8 @@ p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute)}
 .gnode-input{width:min(100%,680px);border-radius:18px;padding:16px 18px 18px;border-style:dashed}
 .gnode-input .modebar{justify-content:center;margin-bottom:12px}
 
-.gnode-synth{width:680px;height:680px;max-width:100%;border:2px solid var(--accent);border-radius:50%;
+.gnode-audio{border:2px solid var(--audio)}       /* the yellow outline marks the audio nodes in the graph */
+.gnode-synth{width:680px;height:680px;max-width:100%;border-radius:50%;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .gnode-synth .gtitle{margin-bottom:0}
 .gnode-synth section{text-align:center}
@@ -104,18 +107,20 @@ p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute)}
 #scope{margin:0}
 
 /* edges */
-.edge-line{fill:none;stroke:var(--accent);stroke-width:3}
+.edge-line{fill:none;stroke:var(--audio);stroke-width:3}
 .edge-control .edge-line{stroke:var(--mute);stroke-width:2;stroke-dasharray:6 6}
 .edge-flow{fill:none;stroke:var(--bg);stroke-width:3;stroke-dasharray:6 10;display:none}
 #edges.live .edge-flow{display:block;animation:flow .9s linear infinite}
 @keyframes flow{to{stroke-dashoffset:-16}}
-.arrow-audio{fill:var(--accent)}.arrow-control{fill:var(--mute)}
+.arrow-audio{fill:var(--audio)}.arrow-control{fill:var(--mute)}
 .edge-label{font:600 11px "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
 @media (prefers-reduced-motion:reduce){#edges.live .edge-flow{animation:none}}
 
 /* wide screens: the nodes sit side by side, the input above the synth */
 @media (min-width:1360px){
   #graph{grid-template-columns:auto auto auto;grid-template-areas:"input . ." "synth gain out"}
+  .gnode-gain{align-self:start;margin-top:var(--gain-top,212px)}
+  .gnode-out{align-self:start;margin-top:var(--out-top,240px)}
 }
 /* narrow screens: the circle becomes a rounded card so it fits */
 @media (max-width:760px){
@@ -123,7 +128,23 @@ p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute)}
   .gnode-synth{width:100%;height:auto;border-radius:28px;padding:20px 12px}
   .circrow{flex-direction:column;align-items:center;gap:14px}
   .gnode-gain,.gnode-out{width:100%}
+  .gnode-synth .nh-size{left:100%;top:100%}
 }
+
+/* ---------- move / resize handles on each node's border ---------- */
+.gnode{transform-origin:50% 50%}
+.nh{position:absolute;z-index:3;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);background:var(--panel);color:var(--mute);
+  display:grid;place-items:center;padding:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  transform:translate(-50%,-50%) scale(calc(1 / var(--s,1)))}              /* handles stay the same size when a node is scaled */
+.nh svg{width:15px;height:15px;pointer-events:none}
+.nh:hover,.nh:focus-visible,.nh.dragging{border-color:var(--audio);color:var(--ink);outline:none}
+.nh:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--audio) 45%,transparent)}
+.nh-move{left:50%;top:0}
+.nh-size{left:100%;top:100%;cursor:nwse-resize}
+.gnode-synth .nh-size{left:85.36%;top:85.36%}                              /* on the circle's rim, at 4:30 */
+.hright{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.tbtn{font:inherit;font-size:13px;padding:5px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;cursor:pointer}
+.tbtn:hover{border-color:var(--audio)}.tbtn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
 p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
@@ -133,7 +154,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 <main>
   <header>
     <h1>webSynth</h1>
-    <div id="readout">Play a note</div>
+    <div class="hright"><div id="readout">Play a note</div><button id="resetlayout" class="tbtn" type="button">Reset layout</button></div>
   </header>
 
   <!-- The audio graph, drawn as nodes and edges. The edges (the lines) are drawn by js/ui/graph-view.js from
@@ -166,7 +187,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     </div>
 
     <!-- Audio node 1: the whole synth, as a circle -->
-    <div id="node-synth" class="gnode gnode-synth">
+    <div id="node-synth" class="gnode gnode-synth gnode-audio">
       <div class="gtitle">Synth <span class="gsub" id="srcnote"></span></div>
       <section id="oscillator"><h2>Oscillator</h2><div class="row"></div></section>
       <div class="circrow">
@@ -177,7 +198,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     </div>
 
     <!-- Audio node 2: a C++ class running as WebAssembly -->
-    <div id="node-gain" class="gnode gnode-gain">
+    <div id="node-gain" class="gnode gnode-gain gnode-audio">
       <div class="gtitle">Gain <span class="gsub">C++ / WebAssembly</span></div>
       <section id="cppgain"><div class="row"></div><p class="nodemsg"></p></section>
     </div>
@@ -189,7 +210,7 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
     </div>
   </div>
 
-  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts.</p>
+  <p class="note">Drag a knob up or down, or scroll over it. Double-click resets. Envelope times are read each time a note starts. Move a node with the handle on top of its border, and resize it with the handle on its lower-right edge (both work with the arrow keys too).</p>
 </main>
 
 <!-- Classic scripts (no modules), so this works when opened straight from disk. Order matters. -->
@@ -1490,14 +1511,20 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
       return e;
     }
 
+    // Leaves the side of the source that faces the target and enters the side of the target that faces back,
+    // so the arrow stays sensible wherever the nodes have been moved to.
     function edge(from,to,kind,label){
-      var a=rect(from),b=rect(to),x1,y1,x2,y2,c1x,c1y,c2x,c2y,horizontal=b.left>=a.right-4;
-      if(horizontal){                                     // to the right: right side -> left side
-        x1=a.right;y1=(a.top+a.bottom)/2;x2=b.left;y2=(b.top+b.bottom)/2;
-        var dx=Math.max(30,(x2-x1)/2);c1x=x1+dx;c1y=y1;c2x=x2-dx;c2y=y2;
-      }else{                                              // below: bottom -> top
-        x1=(a.left+a.right)/2;y1=a.bottom;x2=(b.left+b.right)/2;y2=b.top;
-        var dy=Math.max(30,(y2-y1)/2);c1x=x1;c1y=y1+dy;c2x=x2;c2y=y2-dy;
+      var a=rect(from),b=rect(to),x1,y1,x2,y2,c1x,c1y,c2x,c2y;
+      var ax=(a.left+a.right)/2,ay=(a.top+a.bottom)/2,bx=(b.left+b.right)/2,by=(b.top+b.bottom)/2;
+      var horizontal=Math.abs(bx-ax)>=Math.abs(by-ay);
+      if(horizontal){
+        var sx=bx>=ax?1:-1;
+        x1=sx>0?a.right:a.left;y1=ay;x2=sx>0?b.left:b.right;y2=by;
+        var dx=Math.max(30,Math.abs(x2-x1)/2);c1x=x1+sx*dx;c1y=y1;c2x=x2-sx*dx;c2y=y2;
+      }else{
+        var sy=by>=ay?1:-1;
+        x1=ax;y1=sy>0?a.bottom:a.top;x2=bx;y2=sy>0?b.top:b.bottom;
+        var dy=Math.max(30,Math.abs(y2-y1)/2);c1x=x1;c1y=y1+sy*dy;c2x=x2;c2y=y2-sy*dy;
       }
       var d="M"+x1+","+y1+" C"+c1x+","+c1y+" "+c2x+","+c2y+" "+x2+","+y2;
       var g=make("g",{"class":"edge edge-"+kind});
@@ -1554,6 +1581,161 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 
 </script>
 <script>
+/* Lets the user move and resize each node. Every node gets two handles on its border:
+     the move handle (top of the border): drag it, or use the arrow keys when it is focused
+     the resize handle (lower-right of the border): drag it, or use the arrow keys when it is focused
+   Moving shifts the node away from its place in the automatic layout; resizing scales the whole node (its
+   contents too, so the controls always stay inside it and the circle stays a circle).
+   The arrangement is remembered per screen layout, in localStorage, and "Reset layout" puts everything back.
+
+     var layout=WS.createNodeLayout({container, nodes:[{el,name}], onChange});
+     layout.reset();
+*/
+(function(WS){
+  var MIN=0.4,MAX=1.6,KEY="webSynth.layout.v1:";
+  var ICON_MOVE='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"/></svg>';
+  var ICON_SIZE='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>';
+
+  WS.createNodeLayout=function(o){
+    var box=o.container,items=[],zTop=1,onChange=o.onChange||function(){};
+
+    // the layout the CSS uses at this screen width (same breakpoints as style.css)
+    function mode(){return window.innerWidth>=1360?"row":window.innerWidth<=760?"phone":"stack"}
+    function load(){try{return JSON.parse(localStorage.getItem(KEY+mode())||"{}")}catch(e){return{}}}
+    function save(){
+      var out={};
+      items.forEach(function(it){if(it.x||it.y||it.s!==1)out[it.el.id]={x:Math.round(it.x),y:Math.round(it.y),s:+it.s.toFixed(3)}});
+      try{
+        if(Object.keys(out).length)localStorage.setItem(KEY+mode(),JSON.stringify(out));
+        else localStorage.removeItem(KEY+mode());
+      }catch(e){}
+    }
+
+    function apply(it){
+      it.el.style.transform=(it.x||it.y||it.s!==1)?"translate("+it.x+"px,"+it.y+"px) scale("+it.s+")":"";
+      it.el.style.setProperty("--s",it.s);
+    }
+    // Makes the page tall enough for nodes that were moved below the automatic layout.
+    function fit(){
+      box.style.minHeight="";
+      var b=box.getBoundingClientRect(),need=0;
+      items.forEach(function(it){need=Math.max(need,it.el.getBoundingClientRect().bottom-b.top)});
+      if(need+24>b.height)box.style.minHeight=(need+24)+"px";
+    }
+    var topItem=null;
+    function front(it){if(topItem===it)return;topItem=it;it.el.style.zIndex=++zTop+1}
+
+    // Moves by (dx,dy) from the given start, keeping the node inside the box sideways and below its top edge.
+    function moveTo(it,x0,y0,r0,dx,dy){
+      var b=box.getBoundingClientRect();
+      dx=Math.max(b.left-r0.left,Math.min(b.right-r0.right,dx));
+      dy=Math.max(b.top-r0.top,dy);
+      it.x=x0+dx;it.y=y0+dy;apply(it);onChange();
+    }
+    // The biggest scale that still fits the node across the box.
+    function maxScale(it){
+      var b=box.getBoundingClientRect();
+      return Math.max(MIN,Math.min(MAX,b.width/it.el.offsetWidth));
+    }
+    // After a resize, nudge the node back inside the box if it grew past a side or the top. It grows in place
+    // when there is room, and pushes away from the edge when there isn't.
+    function keepInside(it){
+      var b=box.getBoundingClientRect(),r=it.el.getBoundingClientRect(),dx=0,dy=0;
+      if(r.right>b.right)dx=b.right-r.right;
+      if(r.left+dx<b.left)dx=b.left-r.left;
+      if(r.top<b.top)dy=b.top-r.top;
+      if(dx||dy){it.x+=dx;it.y+=dy;apply(it)}
+    }
+
+    function handle(cls,label,icon){
+      var h=document.createElement("button");
+      h.type="button";h.className="nh "+cls;h.innerHTML=icon;
+      h.setAttribute("aria-label",label);h.title=label;
+      return h;
+    }
+
+    o.nodes.forEach(function(n){
+      var it={el:n.el,name:n.name,x:0,y:0,s:1};
+      items.push(it);
+
+      var mv=handle("nh-move","Move the "+n.name+" node (drag, or use the arrow keys)",ICON_MOVE);
+      var rs=handle("nh-size","Resize the "+n.name+" node (drag, or use the arrow keys)",ICON_SIZE);
+      it.el.appendChild(mv);it.el.appendChild(rs);
+      // pressing anywhere on a node brings it to the front, so a partly covered node can still be reached
+      it.el.addEventListener("pointerdown",function(){front(it)},true);
+
+      // ---- move: drag ----
+      mv.addEventListener("pointerdown",function(e){
+        e.preventDefault();mv.setPointerCapture(e.pointerId);mv.classList.add("dragging");front(it);
+        var sx=e.clientX,sy=e.clientY,x0=it.x,y0=it.y,r0=it.el.getBoundingClientRect();
+        function drag(ev){moveTo(it,x0,y0,r0,ev.clientX-sx,ev.clientY-sy)}
+        function drop(){
+          mv.removeEventListener("pointermove",drag);mv.removeEventListener("pointerup",drop);mv.removeEventListener("pointercancel",drop);
+          mv.classList.remove("dragging");save();fit();onChange();
+        }
+        mv.addEventListener("pointermove",drag);mv.addEventListener("pointerup",drop);mv.addEventListener("pointercancel",drop);
+      });
+      // ---- move: keyboard ----
+      mv.addEventListener("keydown",function(e){
+        var d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+        if(!d)return;
+        e.preventDefault();front(it);
+        var k=e.shiftKey?32:8;
+        moveTo(it,it.x,it.y,it.el.getBoundingClientRect(),d[0]*k,d[1]*k);save();fit();
+      });
+
+      // ---- resize: drag (scales around the node's centre, so the node grows or shrinks in place) ----
+      rs.addEventListener("pointerdown",function(e){
+        e.preventDefault();rs.setPointerCapture(e.pointerId);rs.classList.add("dragging");front(it);
+        var r=it.el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+        var d0=Math.hypot(e.clientX-cx,e.clientY-cy)||1,s0=it.s;
+        function drag(ev){
+          var s=s0*Math.hypot(ev.clientX-cx,ev.clientY-cy)/d0;
+          it.s=Math.max(MIN,Math.min(maxScale(it),s));apply(it);keepInside(it);onChange();
+        }
+        function drop(){
+          rs.removeEventListener("pointermove",drag);rs.removeEventListener("pointerup",drop);rs.removeEventListener("pointercancel",drop);
+          rs.classList.remove("dragging");save();fit();onChange();
+        }
+        rs.addEventListener("pointermove",drag);rs.addEventListener("pointerup",drop);rs.addEventListener("pointercancel",drop);
+      });
+      // ---- resize: keyboard ----
+      rs.addEventListener("keydown",function(e){
+        var d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];
+        if(!d)return;
+        e.preventDefault();front(it);
+        it.s=Math.max(MIN,Math.min(maxScale(it),it.s+d*0.05));apply(it);keepInside(it);save();fit();onChange();
+      });
+
+      // a node that changes size by itself (the camera view opening) can change how tall the page must be
+      if(window.ResizeObserver)new ResizeObserver(function(){fit()}).observe(it.el);
+    });
+
+    function restore(){
+      var st=load();
+      items.forEach(function(it){var v=st[it.el.id]||{};it.x=v.x||0;it.y=v.y||0;it.s=v.s||1;apply(it)});
+      fit();onChange();
+    }
+    restore();
+
+    // the automatic layout changes with the screen width, so each width keeps its own arrangement
+    var current=mode();
+    window.addEventListener("resize",function(){
+      if(mode()!==current){current=mode();restore()}else fit();
+    });
+
+    return{
+      reset:function(){
+        items.forEach(function(it){it.x=0;it.y=0;it.s=1;apply(it);it.el.style.zIndex=""});topItem=null;
+        save();fit();onChange();
+      },
+      fit:fit
+    };
+  };
+})(window.WS=window.WS||{});
+
+</script>
+<script>
 /* The page as a graph of audio nodes.
    The graph has two nodes: the whole synth, then a gain stage whose core is a C++ class (WebAssembly):
 
@@ -1580,6 +1762,12 @@ p.note{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
   view.node(synth,$("#node-synth")).node(gain,$("#node-gain")).output($("#node-out"));
   view.link($("#node-input"),$("#node-synth"),{label:"notes"});         // not audio: the input plays the synth
   setInterval(function(){view.setActive(synth.active()>0)},120);       // edges flow while sound is playing
+
+  // Move / resize handles on every node's border; the edges follow wherever the nodes go.
+  var layout=WS.createNodeLayout({container:$("#graph"),onChange:view.draw,nodes:[
+    {el:$("#node-input"),name:"Input"},{el:$("#node-synth"),name:"Synth"},
+    {el:$("#node-gain"),name:"Gain"},{el:$("#node-out"),name:"Output"}]});
+  $("#resetlayout").onclick=layout.reset;
 
   var srcNote=$("#srcnote");
   function showSource(s){srcNote.textContent=s==="camera"?"Source: Camera":"Source: Wave generators"}
