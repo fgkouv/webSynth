@@ -9,7 +9,7 @@
      layout.reset();
 */
 (function(WS){
-  var MIN=0.4,MAX=1.6,KEY="webSynth.layout.v1:";
+  var MIN=0.4,MAX=1.6,KEY="webSynth.layout.v2:";
   var ICON_MOVE='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"/></svg>';
   var ICON_SIZE='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>';
 
@@ -17,7 +17,7 @@
     var box=o.container,items=[],zTop=1,onChange=o.onChange||function(){};
 
     // the layout the CSS uses at this screen width (same breakpoints as style.css)
-    function mode(){return window.innerWidth>=1360?"row":window.innerWidth<=760?"phone":"stack"}
+    function mode(){return window.innerWidth>=1100?"row":window.innerWidth<=760?"phone":"stack"}
     function load(){try{return JSON.parse(localStorage.getItem(KEY+mode())||"{}")}catch(e){return{}}}
     function save(){
       var out={};

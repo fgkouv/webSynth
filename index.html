@@ -30,7 +30,7 @@
       </div>
       <div id="piano">
         <div class="kbbar">
-          <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once.</span>
+          <span>Click or touch the keys, or play with A–K on your computer keyboard. Up to 8 notes at once. Pressing nearer the bottom of a key strikes the percussion harder.</span>
           <span class="oct"><button id="octdn" aria-label="Octave down">−</button><span id="octlbl"></span><button id="octup" aria-label="Octave up">+</button></span>
         </div>
         <div id="kb" aria-label="Piano keyboard"></div>
@@ -53,7 +53,13 @@
       <section id="amp-env"><h2>Amplitude envelope</h2><div class="row"></div></section>
     </div>
 
-    <!-- Audio node 2: a C++ class running as WebAssembly -->
+    <!-- Audio node 2: a physical model of a struck plate or membrane, a C++ class running as WebAssembly -->
+    <div id="node-perc" class="gnode gnode-perc gnode-audio">
+      <div class="gtitle">PercussionSynth <span class="gsub">C++ physical model / WebAssembly</span></div>
+      <section id="cppperc"><div class="row"></div><p class="nodemsg"></p></section>
+    </div>
+
+    <!-- Audio node 3: a C++ class running as WebAssembly -->
     <div id="node-gain" class="gnode gnode-gain gnode-audio">
       <div class="gtitle">Gain <span class="gsub">C++ / WebAssembly</span></div>
       <section id="cppgain"><div class="row"></div><p class="nodemsg"></p></section>
@@ -71,6 +77,7 @@
 
 <!-- Classic scripts (no modules), so this works when opened straight from disk. Order matters. -->
 <script src="js/ui/knob.js"></script>
+<script src="js/ui/choice.js"></script>
 <script src="js/audio/adsr.js"></script>
 <script src="js/audio/oscillator.js"></script>
 <script src="js/audio/filter.js"></script>
@@ -83,9 +90,12 @@
 <script src="js/audio/graph.js"></script>
 <script src="js/audio/synth-node.js"></script>
 <script src="js/audio/wasm/gain-wasm.js"></script>
+<script src="js/audio/wasm/percussion-wasm.js"></script>
+<script src="js/audio/wasm/percussion_simd-wasm.js"></script>
 <script src="js/audio/wasm-worklet.js"></script>
 <script src="js/audio/wasm-node.js"></script>
 <script src="js/audio/gain-node.js"></script>
+<script src="js/audio/percussion-node.js"></script>
 <script src="js/input/keyboard.js"></script>
 <script src="js/input/gesture-map.js"></script>
 <script src="js/input/pose-tracker.js"></script>

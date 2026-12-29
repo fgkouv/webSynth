@@ -17,4 +17,10 @@ public:
     // Planar audio: in[c][n] and out[c][n] are sample n of channel c. Called once per block of audio.
     // Do the work one sample at a time.
     virtual void process(const float* const* in, float* const* out, int frames) = 0;
+
+    // Note events, for cores that play notes (an instrument). Effects can ignore them.
+    // velocity is 0..1. They arrive between blocks of audio.
+    virtual void noteOn(int midiNote, float velocity)  { (void) midiNote; (void) velocity; }
+    virtual void noteOff(int midiNote)                 { (void) midiNote; }
+    virtual void allNotesOff()                         {}
 };

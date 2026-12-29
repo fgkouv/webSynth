@@ -3,7 +3,9 @@
    as a worklet module. It must not use anything from the rest of the page.
 
    Each time the browser needs 128 more samples, process() copies them into the C++ module's input buffers,
-   calls wasm_process() (the C++ code runs sample by sample), and copies the result out. */
+   calls wasm_process() (the C++ code runs sample by sample), and copies the result out.
+   Messages from the page: {type:"param",index,value}, {type:"note_on",note,velocity}, {type:"note_off",note},
+   {type:"all_notes_off"}. They are applied just before the next block of audio. */
 (function(WS){
   WS.wasmWorkletSource="("+function(){
     class WasmProcessor extends AudioWorkletProcessor{
@@ -13,19 +15,29 @@
         this.x=null;this.buf=null;this.inV=[];this.outV=[];this.max=128;
         this.channels=o.channels||2;this.pending=[];
         this.port.onmessage=function(e){
-          var m=e.data;
-          if(m.type!=="param")return;
-          if(this.x)this.x.wasm_set_param(m.index,m.value);else this.pending.push(m);   // keep until the module is ready
+          if(this.x)this.apply(e.data);else this.pending.push(e.data);   // keep until the module is ready
         }.bind(this);
-        WebAssembly.instantiate(o.wasmBytes,{}).then(function(r){
-          var x=r.instance.exports;
+        WebAssembly.compile(o.wasmBytes).then(function(mod){
+          var imports={};                                  // stand-ins for any system calls the C++ build pulled in
+          WebAssembly.Module.imports(mod).forEach(function(i){(imports[i.module]=imports[i.module]||{})[i.name]=function(){return 0}});
+          return WebAssembly.instantiate(mod,imports);
+        }).then(function(instance){
+          var x=instance.exports;
+          if(x.__wasm_call_ctors)x.__wasm_call_ctors();    // C++ static initialisers, if there are any
           x.wasm_create(sampleRate,this.channels);
           this.max=x.wasm_max_frames();this.x=x;
-          this.pending.forEach(function(m){x.wasm_set_param(m.index,m.value)});this.pending=[];
+          this.pending.forEach(this.apply,this);this.pending=[];
           this.port.postMessage({type:"ready",params:x.wasm_param_count()});
         }.bind(this)).catch(function(err){
           this.port.postMessage({type:"error",message:String(err&&err.message||err)});
         }.bind(this));
+      }
+      apply(m){
+        var x=this.x;
+        if(m.type==="param")x.wasm_set_param(m.index,m.value);
+        else if(m.type==="note_on"&&x.wasm_note_on)x.wasm_note_on(m.note,m.velocity);
+        else if(m.type==="note_off"&&x.wasm_note_off)x.wasm_note_off(m.note);
+        else if(m.type==="all_notes_off"&&x.wasm_all_notes_off)x.wasm_all_notes_off();
       }
       views(){                                           // typed views onto the module's buffers (rebuilt if memory moved)
         var b=this.x.memory.buffer;

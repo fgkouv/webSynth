@@ -70,16 +70,16 @@ section{border-top:1px solid var(--line);padding:14px 0}
 #camstatus:empty{display:none}
 .wave.locked{opacity:.4;pointer-events:none}
 
-p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute);min-height:3.9em}
+p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute);min-height:4.4em}
 /* ---------- the graph view ---------- */
 #graph{position:relative;display:grid;align-content:start;gap:72px;justify-content:center;justify-items:center;align-items:center;
-  grid-template-columns:minmax(0,1fr);grid-template-areas:"input" "synth" "gain" "out";padding:8px 0 24px}
+  grid-template-columns:minmax(0,1fr);grid-template-areas:"input" "synth" "perc" "gain" "out";padding:8px 0 24px}
 #edges{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
 .gnode{position:relative;z-index:1;background:var(--panel);border:1px solid var(--line);color:var(--ink)}
 .gnode section{border:0;padding:0}
 .gtitle{font-size:18px;font-weight:700;text-align:center;margin-bottom:10px}
 .gsub{display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin-top:2px}
-#node-input{grid-area:input}#node-synth{grid-area:synth}#node-gain{grid-area:gain}#node-out{grid-area:out}
+#node-input{grid-area:input}#node-synth{grid-area:synth}#node-perc{grid-area:perc}#node-gain{grid-area:gain}#node-out{grid-area:out}
 
 .gnode-input{width:min(100%,680px);border-radius:18px;padding:16px 18px 18px;border-style:dashed}
 .gnode-input .modebar{justify-content:center;margin-bottom:12px}
@@ -94,9 +94,13 @@ p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute);min-height:3.9em}
 .gnode-synth #oscillator .row{align-items:center}
 .circrow{display:flex;gap:30px;justify-content:center;align-items:flex-start}
 
-.gnode-gain{width:260px;border-radius:18px;padding:16px 16px 18px}
+.gnode-perc,.gnode-gain,.gnode-out{width:300px;border-radius:18px;padding:16px 16px 18px}
+.gnode-perc .row{justify-content:center;gap:12px 8px}      /* three knobs fit on one row */
+.choice{text-align:center;margin:2px 0}
+.choice .lbl{font-size:12px;color:var(--mute);margin-bottom:5px}
+.choice .wave{justify-content:center}
+.choice .wave button{padding:6px 10px;font-size:13px}
 .gnode-gain .row{justify-content:center}
-.gnode-out{width:280px;border-radius:18px;padding:16px}
 #scope{margin:0}
 
 /* edges */
@@ -109,18 +113,18 @@ p.nodemsg{margin:12px 0 0;font-size:12.5px;color:var(--mute);min-height:3.9em}
 .edge-label{font:600 11px "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
 @media (prefers-reduced-motion:reduce){#edges.live .edge-flow{animation:none}}
 
-/* wide screens: the nodes sit side by side, the input above the synth */
-@media (min-width:1360px){
-  #graph{grid-template-columns:auto auto auto;grid-template-areas:"input . ." "synth gain out"}
-  .gnode-gain{align-self:start;margin-top:var(--gain-top,212px)}
-  .gnode-out{align-self:start;margin-top:var(--out-top,240px)}
+/* wide screens: the circle on the left, the rest of the chain running down a second column, the input above the synth */
+@media (min-width:1100px){
+  #graph{grid-template-columns:auto auto;grid-template-areas:"input ." "synth perc" "synth gain" "synth out"}
+  .gnode-synth,.gnode-perc,.gnode-gain,.gnode-out{align-self:start}
+  .gnode-perc,.gnode-gain,.gnode-out{justify-self:start}
 }
 /* narrow screens: the circle becomes a rounded card so it fits */
 @media (max-width:760px){
   #graph{gap:56px}
   .gnode-synth{width:100%;height:auto;border-radius:28px;padding:20px 12px}
   .circrow{flex-direction:column;align-items:center;gap:14px}
-  .gnode-gain,.gnode-out{width:100%}
+  .gnode-perc,.gnode-gain,.gnode-out{width:100%}
   .gnode-synth .nh-size{left:100%;top:100%}
 }
 

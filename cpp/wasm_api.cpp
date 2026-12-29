@@ -1,14 +1,15 @@
 // The thin C interface that JavaScript calls. It owns one AudioProcessor and the audio buffers.
-// To run a different C++ core, change PROCESSOR below (and its #include); nothing else here, and nothing
-// in the JavaScript host, needs to change.
+// Which C++ core goes in is chosen when building (see build.sh):
+//     -DPROCESSOR_HEADER='"percussion_processor.h"' -DPROCESSOR=PercussionProcessor
+// Nothing in the JavaScript host needs to change for a different core.
 //
-// This is "freestanding" C++: no standard library, no heap, no exceptions. Everything lives in static memory.
+// Plain C++ with the standard library, compiled for WebAssembly. Everything lives in static memory.
 
-#include "gain_processor.h"
-
+#ifndef PROCESSOR_HEADER
+#define PROCESSOR_HEADER "gain_processor.h"
 #define PROCESSOR GainProcessor
-
-extern "C" void __cxa_pure_virtual() { for (;;) {} }   // required by the compiler for abstract classes
+#endif
+#include PROCESSOR_HEADER
 
 namespace {
     PROCESSOR g_processor;
@@ -34,6 +35,16 @@ int wasm_param_count() { return g_core->paramCount(); }
 
 EXPORT(wasm_set_param)
 void wasm_set_param(int index, float value) { g_core->setParam(index, value); }
+
+// Note events, for cores that play notes.
+EXPORT(wasm_note_on)
+void wasm_note_on(int midiNote, float velocity) { g_core->noteOn(midiNote, velocity); }
+
+EXPORT(wasm_note_off)
+void wasm_note_off(int midiNote) { g_core->noteOff(midiNote); }
+
+EXPORT(wasm_all_notes_off)
+void wasm_all_notes_off() { g_core->allNotesOff(); }
 
 EXPORT(wasm_max_frames)
 int wasm_max_frames() { return AudioProcessor::kMaxFrames; }
